@@ -79,8 +79,7 @@ h3{margin:0 0 8px;font-size:17px}
 .passage{font-family:Georgia,serif;font-size:19px;line-height:2;user-select:none;-webkit-user-select:none}
 .passage sup{font-family:system-ui;font-size:11px;color:var(--pri);font-weight:800;margin-right:2px}
 .w{border-radius:4px;padding:1px 0;cursor:pointer}
-.w.k,.gap.k{background:#ffc6de}
-.w.r,.gap.r{background:var(--grn)}
+.w.k,.gap.k,.w.r,.gap.r{background:#ffc6de}
 .u{text-decoration:underline;text-decoration-color:#ec4899;text-decoration-thickness:3px;text-underline-offset:5px;text-decoration-skip-ink:none}
 .bk{font-weight:800;font-size:22px;padding:0 1px;font-family:system-ui,sans-serif}
 .bk.n{color:#2563eb}
@@ -107,7 +106,6 @@ svg.arr{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 .dnode .rs{font-size:13px;color:var(--sub);margin-left:6px}
 .dnode .kw{margin-top:4px}
 .dnode .kw span{display:inline-block;background:#ffc6de;border-radius:4px;padding:0 5px;margin:2px 3px 0 0;font-family:Georgia,serif;font-size:15px}
-.dnode .kw span.r{background:var(--grn)}
 .arrow{text-align:center;color:var(--sub);font-size:18px;line-height:1.4}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media (max-width:720px){.two{grid-template-columns:1fr}.roles .rrow{grid-template-columns:1fr}}
@@ -476,7 +474,7 @@ Reply with ONLY one JSON code block (no other text), exactly in this format:
 "topic": {"ko": "글의 주제 (한국어 한 문장)", "en": "topic as an English phrase"},
 "keywords": ["3-6 key English words or phrases exactly as written in the passage"],
 "marks": {"descriptions": ["phrases copied exactly from the passage that describe or explain the keywords (what the passage says about them)"], "nounPhrases": ["long noun phrases (4+ words) copied exactly from the passage"], "modifiers": [{"text": "a long adjective phrase, participle phrase or relative clause copied exactly from the passage", "noun": "the single noun it modifies, exactly as written"}]},
-"repeated": ["words or phrases that are repeated or paraphrased in the passage, exactly as written"],
+"repeated": ["every repeated or paraphrased form of the KEYWORDS above, exactly as written (only keyword-related expressions)"],
 "structure": {"type": "두괄식 / 미괄식 / 양괄식 / 중괄식 / 나열식 중 하나", "roles": ["one per sentence, each one of: 도입, 주제문, 근거, 예시, 대조·반론, 부연, 결론"], "summary": "글의 전개 구조 설명 (한국어 1~2문장)"},
 "questions": [
  {"type": "주제", "q": "다음 글의 주제로 가장 적절한 것은?", "choices": ["five English options"], "answer": 1, "explain": "한국어 해설"},
@@ -921,15 +919,13 @@ function vStruct(p) {
      <select data-role="${i}" style="border-color:${ROLE_COLOR[p.struct.roles[i]] || "var(--line)"}"><option value="">역할 고르기</option>${ROLES.map(r => `<option ${p.struct.roles[i] === r ? "selected" : ""}>${r}</option>`).join("")}</select></div>`).join("");
   let ai = "";
   if (p.struct.done && V.aiShow) {
-    const myK = myMarks(p, "k"), myR = myMarks(p, "r");
+    const myK = myMarks(p, "k").concat(myMarks(p, "r"));
     const kw = p.d.keywords.map(k => `<span class="key ${myK.some(m => k.toLowerCase().includes(m) || m.includes(k.toLowerCase())) ? "hit" : "miss"}" style="text-decoration:none">${esc(k)}</span>`).join("");
-    const rp = p.d.repeated.map(k => `<span class="key ${myR.concat(myK).some(m => k.toLowerCase().includes(m) || m.includes(k.toLowerCase())) ? "hit" : "miss"}" style="text-decoration:none">${esc(k)}</span>`).join("");
     const same = p.d.structure.roles.filter((r, i) => r === p.struct.roles[i]).length;
     ai = `<div class="card"><h3>🤖 AI 분석과 비교</h3>
       <p><b>주제</b> ${esc(p.d.topic.ko)} <span class="muted">${esc(p.d.topic.en)}</span><br><span class="muted">내가 쓴 주제와 비슷한 정도: ${Math.round(sim(p.struct.topic, p.d.topic.ko) * 100)}%</span>
       ${p.skim ? `<br><span class="muted">👀 처음 훑어 읽고 쓴 것 — 키워드: ${esc(p.skim.kw || "(비워 둠)")} · 주제: ${esc(p.skim.topic || "(비워 둠)")}</span>` : ""}</p>
       <p><b>키워드</b> ${kw}<br><span class="muted">초록 = 내가 형광펜으로 찾은 것</span></p>
-      ${rp ? `<p><b>반복·바꿔 말한 표현</b> ${rp}</p>` : ""}
       <p><b>구조</b> ${esc(p.d.structure.type)} — ${esc(p.d.structure.summary)}<br><span class="muted">문장 역할이 AI와 같은 것: ${same}/${p.d.sentences.length}</span></p>
       <div class="two"><div><h3>내 구조도</h3>${diagram(p, p.struct.roles, p.struct.topic)}</div><div><h3>AI 구조도</h3>${diagram(p, p.d.structure.roles, p.d.topic.ko)}</div></div>
       ${hlCompare(p)}</div>`;
@@ -949,11 +945,10 @@ function vStruct(p) {
      <div class="row" style="margin-top:12px"><button onclick="finishStruct()">✅ 구조 분석 완료</button>
      ${p.struct.done ? `<button class="ghost" onclick="V.aiShow=!V.aiShow;render()">${V.aiShow ? "AI 비교 닫기" : "🤖 AI 분석과 비교하기"}</button>` : ""}</div></div>${ai}`;
 }
-const PENS = [["k", "🩷 키워드 형광펜"], ["u", "〰️ 키워드 서술 밑줄"], ["r", "🟩 반복 표현"], ["n", "[ ] 긴 명사구"], ["m", "( ) 수식어구·절 ↷"], ["x", "🧽 지우개"]];
+const PENS = [["k", "🩷 키워드 형광펜"], ["u", "〰️ 키워드 서술 밑줄"],["n", "[ ] 긴 명사구"], ["m", "( ) 수식어구·절 ↷"], ["x", "🧽 지우개"]];
 const PEN_HELP = {
-  k: "<b>핑크 형광펜</b> — 글의 핵심 단어(키워드)를 눌러 칠해요.",
+  k: "<b>핑크 형광펜</b> — 글의 핵심 단어(키워드)를 눌러 칠해요. 키워드가 반복되거나 다른 말로 바꿔 나오면 그것도 모두 핑크로 칠해요.",
   u: "<b>핑크 밑줄</b> — 키워드에 대해 설명하는 부분(키워드가 어떻다고 말하는지)의 단어들을 눌러 밑줄을 그어요.",
-  r: "<b>초록 형광펜</b> — 반복되거나 다른 말로 바꿔 말한 표현을 칠해요.",
   n: "<b>[ ] 긴 명사구</b> — 명사구의 <b>첫 단어</b>를 누르고 <b>끝 단어</b>를 누르면 대괄호로 묶여요.",
   m: "<b>( ) 수식어구·절</b> — 꾸며 주는 형용사구나 절의 <b>첫 단어 → 끝 단어</b>를 눌러 괄호로 묶은 뒤, <b>꾸밈을 받는 명사</b>를 누르면 아래로 화살표가 이어져요.",
   x: "<b>지우개</b> — 단어를 누르면 그 단어의 형광펜·밑줄과, 그 단어가 들어간 괄호·화살표가 지워져요.",
@@ -1009,7 +1004,10 @@ function aiStruct(p) {
   const paint = (list, fn) => (list || []).forEach(t => findSpans(p, t).forEach(([i, s, e]) => {
     toks(p.d.sentences[i].en).forEach((tok, j) => { if (j >= s && j <= e && isW(tok)) fn(i + "-" + j); });
   }));
-  paint(p.d.repeated, k => { st.hl[k] = "r"; });
+  // 반복 표현은 키워드와 겹칠 때만(= 반복된 키워드) 핑크로 칠함
+  const kwStems = (p.d.keywords || []).flatMap(t => (String(t).match(/[A-Za-z]+/g) || []).flatMap(w => stems(norm(w))));
+  const isKw = t => (String(t).match(/[A-Za-z]+/g) || []).some(w => stems(norm(w)).some(x => kwStems.includes(x)));
+  paint((p.d.repeated || []).filter(isKw), k => { st.hl[k] = "k"; });
   paint(p.d.keywords, k => { st.hl[k] = "k"; });
   paint(m.descriptions, k => { st.ul[k] = 1; });
   (m.nounPhrases || []).forEach(t => findSpans(p, t, true).forEach(([i, s, e]) => st.br.push({ t: "n", s: i + "-" + s, e: i + "-" + e })));
@@ -1028,9 +1026,9 @@ function aiStruct(p) {
 }
 function hlCompare(p) {
   const has = p.d.marks && ((p.d.marks.nounPhrases || []).length || (p.d.marks.modifiers || []).length);
-  const legend = `<div class="muted" style="margin-bottom:6px"><span class="w k">키워드</span> · <span class="u">키워드 서술</span> · <span class="w r">반복 표현</span> · <b style="color:#2563eb">[ ]</b> 긴 명사구 · <b style="color:#7c3aed">( ) ↷</b> 수식어구·절</div>`;
+  const legend = `<div class="muted" style="margin-bottom:6px"><span class="w k">키워드</span> · <span class="u">키워드 서술</span> ·<b style="color:#2563eb">[ ]</b> 긴 명사구 · <b style="color:#7c3aed">( ) ↷</b> 수식어구·절</div>`;
   return `<h3 style="margin-top:18px">🖍️ 형광펜 비교</h3>${legend}
-    ${has ? "" : `<div class="muted">이 지문은 예전 방식으로 받아서 AI 버전에 키워드·반복 표현만 나와요. 새로 받는 지문부터 서술 밑줄·괄호까지 나와요.</div>`}
+    ${has ? "" : `<div class="muted">이 지문은 예전 방식으로 받아서 AI 버전에 키워드만 나와요. 새로 받는 지문부터 서술 밑줄·괄호까지 나와요.</div>`}
     <div class="two"><div><h3>내 형광펜</h3><div class="passage hlview" id="cmpMine">${structHTML(p, p.struct, false)}</div></div>
     <div><h3>AI 형광펜</h3><div class="passage hlview" id="cmpAi">${structHTML(p, aiStruct(p), false)}</div></div></div>`;
 }
