@@ -221,9 +221,10 @@ td.l,th.l{text-align:left}
 <script src="dict.js"></script>
 <script src="level8data.js?v=20261202b"></script>
 <script src="level8.js?v=20261202b"></script>
+<script src="leveltest.js?v=20261203"></script>
 <script src="xlsx.js"></script>
 <script src="grammar.js?v=20261106d"></script>
-<script src="gram-ui.js?v=20261106d"></script>
+<script src="gram-ui.js?v=20261203"></script>
 <div id="pop" onclick="this.classList.remove('show')"><div class="in"><div class="s" id="popS"></div><div id="popT" style="font-weight:800;font-size:20px;margin-top:6px"></div><div class="muted" style="margin-top:6px">눌러서 닫기</div></div></div>
 <script>
 // ▼ 구글 시트 Apps Script 웹 앱 주소 (비워 두면 이 기기에만 저장)
@@ -231,8 +232,8 @@ const SHEET_URL = "https://script.google.com/macros/s/AKfycbzeHKNek5s__wQ-b1LSt_
 
 const STEPS = [
   { k: "tr", n: "문장 번역", i: "✍️" },
-  { k: "quiz", n: "수능형 문제", i: "📝" },
   { k: "struct", n: "주제·구조", i: "🖍️" },
+  { k: "quiz", n: "수능형 문제", i: "📝" },
   { k: "voc", n: "단어장", i: "📒" },
   { k: "test", n: "단어 시험", i: "🧪" },
   { k: "re", n: "오답 재시험", i: "🔁" },
@@ -258,7 +259,7 @@ function dataKey(sid) { return "eng-mentor-v1:" + sid; }
 function boot() {
   let me = null;
   try { me = JSON.parse(localStorage.getItem(ME_KEY) || "null"); } catch (e) {}
-  if (me) S = loadData(me);
+  if (me) { S = loadData(me); useLTLevel(); }
   if (location.hash === "#teacher") return teacherView();
   render();
   if (S && SHEET_URL) pull();
@@ -268,12 +269,13 @@ function loadData(me) {
   try { d = JSON.parse(localStorage.getItem(dataKey(me.sid)) || "null"); } catch (e) {}
   d = d || { passages: [], att: {} };
   d.me = me;
-  d.passages = d.passages || []; d.att = d.att || {}; d.qs = d.qs || []; d.qseen = d.qseen || {}; d.vx = d.vx || {}; d.mySheet = d.mySheet || ""; d.gram = d.gram || {};
+  d.passages = d.passages || []; d.att = d.att || {}; d.qs = d.qs || []; d.qseen = d.qseen || {}; d.vx = d.vx || {}; d.mySheet = d.mySheet || ""; d.gram = d.gram || {}; d.lt = d.lt || [];
   return d;
 }
+function useLTLevel() { const l = S && (S.lt || [])[(S.lt || []).length - 1]; if (l && L8.band(l.level)) { V.lv = l.level; } }
 function saveLocal() {
   if (!S) return;
-  try { localStorage.setItem(dataKey(S.me.sid), JSON.stringify({ passages: S.passages, att: S.att, qs: S.qs, qseen: S.qseen, vx: S.vx, mySheet: S.mySheet, gram: S.gram, gramUpd: S.gramUpd, gramStart: S.gramStart })); } catch (e) { toast("기기 저장 공간이 부족해요"); }
+  try { localStorage.setItem(dataKey(S.me.sid), JSON.stringify({ passages: S.passages, att: S.att, qs: S.qs, qseen: S.qseen, vx: S.vx, mySheet: S.mySheet, gram: S.gram, gramUpd: S.gramUpd, gramStart: S.gramStart, lt: S.lt, ltUpd: S.ltUpd })); } catch (e) { toast("기기 저장 공간이 부족해요"); }
 }
 function touch(p) { p.updated = Date.now(); saveLocal(); queuePush(p); }
 
@@ -315,6 +317,7 @@ async function pull() {
       let p; try { p = JSON.parse(row.data); } catch (e) { return; }
       if (!p || !p.id) return;
       if (p.id === "gram") { if (mergeGram(p)) changed = true; return; }
+      if (p.id === "lt") { if (mergeLT(p)) { changed = true; useLTLevel(); } return; }
       if (String(p.id).startsWith("g-")) return;
       const i = S.passages.findIndex(x => x.id === p.id);
       if (i < 0) { S.passages.push(p); changed = true; }
@@ -575,17 +578,17 @@ function render() {
     !V.mode ? viewMode() :
     V.tab === "gram" ? (V.gid ? viewGram() : viewGramList()) :
     V.tab === "home" ? (V.pid ? viewPassage() : viewHome()) :
-    V.tab === "prog" ? viewProgress() : viewAttend()
+    V.tab === "prog" ? viewProgress() : V.tab === "lt" ? viewLT() : viewAttend()
   ) + "</div>";
   window.scrollTo(0, y);
   afterRender();
 }
-function go(tab) { V.tab = tab; V.pid = null; V.gid = null; GQ = null; T = null; render(); window.scrollTo(0, 0); }
+function go(tab) { if (tab !== "lt" && LT && LT.q && !confirm("레벨 테스트를 그만둘까요? 지금까지 푼 것은 저장되지 않아요.")) return; if (tab !== "lt" || !(LT && LT.q)) LT = tab === "lt" && LT && LT.done ? LT : null; V.tab = tab; V.pid = null; V.gid = null; GQ = null; T = null; render(); window.scrollTo(0, 0); }
 function header() {
   const tb = (k, n) => `<button class="tab ${V.tab === k ? "on" : ""}" onclick="go('${k}')">${n}</button>`;
   const tabs = !V.mode ? "" : V.mode === "basic"
     ? tb("gram", "🧩 문장 구조 연습") + tb("att", "📅 출석부")
-    : tb("home", "📚 지문 공부") + tb("prog", "🏅 진도표") + tb("att", "📅 출석부");
+    : tb("home", "📚 지문 공부") + tb("lt", "📏 레벨 테스트") + tb("prog", "🏅 진도표") + tb("att", "📅 출석부");
   return `<header><div class="hbar"><div class="logo">${V.mode === "basic" ? "🧩 기초 문법 연습" : "📖 영어 독해 멘토링"}</div>
   <div class="who"><span class="sync" id="sync">${syncLabel()}</span><span class="stk-count">🏅 ${totalSt()}</span>${esc(S.me.sid)} ${esc(S.me.name)}
   ${V.mode ? `<button class="soft small" onclick="pickMode(null)">🔀 공부 바꾸기</button>` : ""}
@@ -595,7 +598,7 @@ function header() {
 function viewLogin() {
   return `<div class="wrap"><div class="card login">
    <h2>📖 영어 독해 멘토링</h2>
-   <div class="muted">기초 문법·문장 구조 연습부터, 수준에 맞는 지문으로 번역 → 수능형 문제 → 구조 도식화 → 단어장·단어 시험까지!</div>
+   <div class="muted">기초 문법·문장 구조 연습부터, 수준에 맞는 지문으로 번역 → 구조 도식화 → 수능형 문제 → 단어장·단어 시험까지!</div>
    <label>학번 (5자리)</label><input id="sid" inputmode="numeric" maxlength="5" placeholder="예: 10315">
    <label>이름</label><input id="nm" maxlength="10" placeholder="이름" onkeydown="if(event.key==='Enter')doLogin()">
    <div style="margin-top:16px"><button style="width:100%" onclick="doLogin()">시작하기</button></div>
@@ -608,7 +611,7 @@ function doLogin() {
   if (!name) return toast("이름을 입력해 주세요");
   const me = { sid, name };
   localStorage.setItem(ME_KEY, JSON.stringify(me));
-  S = loadData(me);
+  S = loadData(me); useLTLevel();
   render();
   if (SHEET_URL) pull();
 }
@@ -634,7 +637,7 @@ function viewHome() {
       <div><b>🙋 ${esc(q.q)}</b></div><div class="model" style="background:#eef3ff"><b>👩‍🏫 선생님</b> ${esc(q.a)}</div>
       <div class="row" style="margin-top:6px"><button class="small" onclick="S.qseen['${q.qid}']=1;saveLocal();render()">확인했어요</button>
       ${S.passages.some(p => p.id === q.pid) ? `<button class="ghost small" onclick="openQ('${q.pid}')">지문 열기</button>` : ""}</div></div>`).join("")}</div>` : "";
-  return `${banner}<div class="card">
+  return `${banner}${ltBanner()}<div class="card">
     <h2>✨ 새 지문 받기</h2>
     <div class="prompt-step"><span class="step-no">1</span><div><b>내 수준과 주제를 골라요</b>
       <div class="chips" style="margin:6px 0">${lvChips}</div>${lvHint}<div class="chips">${tpChips}</div></div></div>
@@ -918,7 +921,7 @@ function addGpt() {
   } catch (e) { alert(e.message); }
 }
 
-// 2. 수능형 문제
+// 3. 수능형 문제
 function qText(t) {
   return esc(t).replace(/([①②③④⑤])\s*\[([^\]]+)\]/g, "<u><b>$1</b> $2</u>").replace(/_{3,}/g, '<span class="blank"></span>');
 }
@@ -956,7 +959,7 @@ function submitQuiz() {
 }
 function retryQuiz() { const p = cur(); p.quiz.a = {}; p.quiz.done = false; touch(p); render(); window.scrollTo(0, 0); }
 
-// 3. 주제·구조
+// 2. 주제·구조
 function vStruct(p) {
   const pens = PENS.map(([k, l]) => `<button class="pen ${V.pen === k ? "on" : ""}" onclick="V.pen='${k}';V.sel=null;render()">${l}</button>`).join("");
   const ph = structHTML(p);
@@ -1555,7 +1558,7 @@ function teacherView() {
     return;
   }
   const by = {};
-  TD.rows.forEach(r => { const s = by[r.sid] || (by[r.sid] = { sid: r.sid, name: r.name, ps: [], att: {} }); const id = String(r.id || ""); if (id === "gram") s.gram = r; else if (id.startsWith("g-")) (s.gl = s.gl || {})[id.slice(2)] = r; else s.ps.push(r); s.name = r.name; });
+  TD.rows.forEach(r => { const s = by[r.sid] || (by[r.sid] = { sid: r.sid, name: r.name, ps: [], att: {} }); const id = String(r.id || ""); if (id === "gram") s.gram = r; else if (id === "lt") s.lt = r; else if (id.startsWith("g-")) (s.gl = s.gl || {})[id.slice(2)] = r; else s.ps.push(r); s.name = r.name; });
   TD.att.forEach(a => { const s = by[a.sid] || (by[a.sid] = { sid: a.sid, name: a.name, ps: [], att: {} }); s.att[a.date] = a; });
   const studs = Object.values(by).sort((a, b) => a.sid.localeCompare(b.sid));
   const dates = [...new Set(TD.att.map(a => a.date))].sort().slice(-14);
@@ -1568,7 +1571,7 @@ function teacherView() {
     const gm = s.gram ? `<div class="l" style="text-align:left;padding:6px 4px 10px"><b>🧩 기초 문법</b> ${+s.gram.st || 0}/${GRAM.length}과 통과${s.gram.quiz !== "" && s.gram.quiz != null ? ` · 첫 도전 평균 ${esc(s.gram.quiz)}/6` : ""}<div class="muted">${esc(s.gram.steps) || "아직 통과한 과 없음"}</div></div>${tgs(s)}` : tgs(s);
     const det = open ? `<tr><td colspan="${7 + dates.length}" style="background:#faf8f3">${gm}<table class="tg"><tr><th class="l">지문</th><th>수준</th><th>시작일</th><th>완료 단계</th><th>스티커</th><th>번역</th><th>문제</th><th>단어</th><th>저장</th></tr>
       ${s.ps.map(p => `<tr><td class="l">${esc(p.title)}</td><td>${esc(p.level)}</td><td>${esc(p.created)}</td><td class="l" style="font-size:13px">${esc(p.steps)}</td><td>${p.st}/6</td><td>${esc(p.tr)}</td><td>${esc(p.quiz)}</td><td>${esc(p.test)}</td><td style="font-size:12px">${esc(String(p.time).slice(0, 16).replace("T", " "))}</td></tr>`).join("")}</table></td></tr>` : "";
-    return `<tr class="clickrow" onclick="TD.open=TD.open==='${s.sid}'?null:'${s.sid}';teacherView()"><td>${esc(s.sid)}</td><td class="l"><b>${esc(s.name)}</b></td><td>${s.ps.filter(p => +p.st > 0).length}<span class="muted" style="font-size:12px"> /${s.ps.length}</span></td><td>${full}</td><td>${s.gram ? `${+s.gram.st || 0}/${GRAM.length}` : ""}${s.gl ? `<div style="font-size:12px;color:var(--pri);font-weight:700">📝 답 보기 ▾</div>` : ""}</td><td>🏅 ${st}</td><td>${Object.keys(s.att).length}</td>
+    return `<tr class="clickrow" onclick="TD.open=TD.open==='${s.sid}'?null:'${s.sid}';teacherView()"><td>${esc(s.sid)}</td><td class="l"><b>${esc(s.name)}</b>${s.lt ? `<div style="font-size:12px;color:var(--pri);font-weight:700" title="${esc(s.lt.steps)}">📏 ${esc(s.lt.level)}</div>` : ""}</td><td>${s.ps.filter(p => +p.st > 0).length}<span class="muted" style="font-size:12px"> /${s.ps.length}</span></td><td>${full}</td><td>${s.gram ? `${+s.gram.st || 0}/${GRAM.length}` : ""}${s.gl ? `<div style="font-size:12px;color:var(--pri);font-weight:700">📝 답 보기 ▾</div>` : ""}</td><td>🏅 ${st}</td><td>${Object.keys(s.att).length}</td>
       ${dates.map(d => `<td class="${s.att[d] ? "yes" : ""}">${s.att[d] ? "✔" : ""}</td>`).join("")}</tr>${det}`;
   }).join("");
   app.innerHTML = `<header><div class="hbar"><div class="logo">👩‍🏫 영어 독해 멘토링 · 선생님</div><div class="who"><button class="ghost small" onclick="tLoad()">새로고침</button><button class="ghost small" onclick="tCopy()">엑셀용 복사</button></div></div></header>

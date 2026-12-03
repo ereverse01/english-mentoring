@@ -45,7 +45,7 @@ function viewMode() {
       <div class="md">영어가 아직 어렵다면 여기부터!<br>독해에 자주 나오는 문장 구조를 <b>예문을 보며 스스로 발견</b>하고, <b>새로운 문장 퀴즈</b>로 복습해요.</div>
       <div class="mp">스티커 ${b} / ${GRAM.length}</div></button>
     <button class="mode" onclick="pickMode('read')"><div class="mi">📖</div><div class="mt">2. 독해 문제 풀이</div>
-      <div class="md">내 수준에 맞는 지문으로<br>번역 → 수능형 문제 → 주제·구조 → 단어장·단어 시험까지.</div>
+      <div class="md">내 수준에 맞는 지문으로<br>번역 → 주제·구조 → 수능형 문제 → 단어장·단어 시험까지.</div>
       <div class="mp">내 지문 ${n}개</div></button>
   </div>`;
 }
