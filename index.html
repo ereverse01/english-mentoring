@@ -591,7 +591,7 @@ function header() {
     ? tb("gram", "🧩 문장 구조 연습") + tb("att", "📅 출석부")
     : tb("home", "📚 지문 공부") + tb("lt", "📏 레벨 테스트") + tb("prog", "🏅 진도표") + tb("att", "📅 출석부");
   return `<header><div class="hbar"><div class="logo">${V.mode === "basic" ? "🧩 기초 문법 연습" : "📖 영어 독해 멘토링"}</div>
-  <div class="who"><span class="sync" id="sync">${syncLabel()}</span><span class="stk-count">🏅 ${totalSt()}</span>${esc(S.me.sid)} ${esc(S.me.name)}
+  <div class="who"><span class="sync" id="sync">${syncLabel()}</span><span class="stk-count">🏅 ${totalSt()}</span>${esc(S.me.name)}
   ${V.mode ? `<button class="soft small" onclick="pickMode(null)">🔀 공부 바꾸기</button>` : ""}
   <button class="ghost small" onclick="logout()">나가기</button></div></div>
   ${tabs ? `<div class="tabs">${tabs}</div>` : ""}</header>`;
@@ -600,16 +600,20 @@ function viewLogin() {
   return `<div class="wrap"><div class="card login">
    <h2>📖 영어 독해 멘토링</h2>
    <div class="muted">기초 문법·문장 구조 연습부터, 수준에 맞는 지문으로 번역 → 구조 도식화 → 수능형 문제 → 단어장·단어 시험까지!</div>
-   <label>학번 (5자리)</label><input id="sid" inputmode="numeric" maxlength="5" placeholder="예: 10315">
-   <label>이름</label><input id="nm" maxlength="10" placeholder="이름" onkeydown="if(event.key==='Enter')doLogin()">
+   <label>이름</label><input id="nm" maxlength="10" placeholder="이름">
+   <label>비밀번호 (숫자 4자리)</label><input id="sid" type="password" inputmode="numeric" maxlength="5" placeholder="나만의 숫자 4자리" onkeydown="if(event.key==='Enter')doLogin()">
+   <div class="muted" style="margin-top:6px;font-size:13px;line-height:1.6">처음이면 나만 아는 숫자 4자리를 정해요. 다른 기기에서도 <b>같은 이름과 비밀번호</b>를 넣으면 내 기록을 그대로 불러와요.<br>예전에 학번으로 들어오던 사람은 비밀번호 칸에 <b>학번 5자리</b>를 넣으세요.</div>
    <div style="margin-top:16px"><button style="width:100%" onclick="doLogin()">시작하기</button></div>
    <div class="muted" style="margin-top:14px;text-align:center"><a href="#teacher" onclick="setTimeout(()=>location.reload(),0)">선생님 화면</a></div>
   </div></div>`;
 }
+function sidLabel(sid) { sid = String(sid); return sid.length === 5 && sid[0] === "0" ? `<span class="muted" title="학생이 정한 비밀번호">🔑 ${esc(sid.slice(1))}</span>` : esc(sid); }
 function doLogin() {
-  const sid = document.getElementById("sid").value.trim(), name = document.getElementById("nm").value.trim();
-  if (!/^\d{5}$/.test(sid)) return toast("학번 5자리를 입력해 주세요");
+  const pw = document.getElementById("sid").value.trim(), name = document.getElementById("nm").value.trim();
   if (!name) return toast("이름을 입력해 주세요");
+  if (!/^\d{4,5}$/.test(pw)) return toast("비밀번호는 숫자 4자리로 해 주세요");
+  // 시트는 5자리 번호로 학생을 찾음: 비밀번호 4자리는 앞에 0을 붙임(실제 학번은 0으로 시작하지 않음)
+  const sid = pw.length === 4 ? "0" + pw : pw;
   const me = { sid, name };
   localStorage.setItem(ME_KEY, JSON.stringify(me));
   S = loadData(me); useLTLevel();
@@ -1266,7 +1270,7 @@ function saveXlsx(pid) {
   const sheets = ps.map(p => ({
     name: p.d.title,
     widths: [28, 50],
-    rows: [[p.d.title + " 단어장"], ["이름: " + S.me.name + " (" + S.me.sid + ")"], [], ["영어", "한국어 뜻"]].concat(bookRows2(p)),
+    rows: [[p.d.title + " 단어장"], ["이름: " + S.me.name], [], ["영어", "한국어 뜻"]].concat(bookRows2(p)),
   }));
   downloadBlob(makeXlsxBook(sheets), fileBase(pid) + ".xlsx");
   toast("엑셀 파일을 저장했어요");
@@ -1277,7 +1281,7 @@ function savePdf(pid) {
   alert('인쇄 창이 열리면 [대상] 또는 [프린터]를 "PDF로 저장"으로 바꾸고 [저장]을 누르세요.');
   let box = document.getElementById("printArea");
   if (!box) { box = document.createElement("div"); box.id = "printArea"; document.body.append(box); }
-  box.innerHTML = ps.map(p => `<section class="ppage"><h1>${esc(p.d.title)} 단어장</h1><div class="pname">이름: ${esc(S.me.name)} (${esc(S.me.sid)})</div>
+  box.innerHTML = ps.map(p => `<section class="ppage"><h1>${esc(p.d.title)} 단어장</h1><div class="pname">이름: ${esc(S.me.name)}</div>
     ${bookGroups(p).map(g => `${g.label ? `<h2 class="pg">${esc(g.label)}</h2>` : ""}<table><tr><th>영어</th><th>한국어 뜻</th></tr>${g.words.map(x => `<tr><td class="pw">${esc(x.w)}</td><td>${esc(x.m)}</td></tr>`).join("")}</table>`).join("")}</section>`).join("");
   const old = document.title; document.title = fileBase(pid);
   setTimeout(() => { window.print(); document.title = old; }, 50);
@@ -1567,12 +1571,12 @@ function teacherView() {
     const gm = s.gram ? `<div class="l" style="text-align:left;padding:6px 4px 10px"><b>🧩 기초 문법</b> ${+s.gram.st || 0}/${GRAM.length}과 통과${s.gram.quiz !== "" && s.gram.quiz != null ? ` · 첫 도전 평균 ${esc(s.gram.quiz)}/6` : ""}<div class="muted">${esc(s.gram.steps) || "아직 통과한 과 없음"}</div></div>${tgs(s)}` : tgs(s);
     const det = open ? `<tr><td colspan="${7 + dates.length}" style="background:#faf8f3">${gm}<table class="tg"><tr><th class="l">지문</th><th>수준</th><th>시작일</th><th>완료 단계</th><th>스티커</th><th>번역</th><th>문제</th><th>단어</th><th>저장</th></tr>
       ${s.ps.map(p => `<tr><td class="l">${esc(p.title)}</td><td>${esc(p.level)}</td><td>${esc(p.created)}</td><td class="l" style="font-size:13px">${esc(p.steps)}</td><td>${p.st}/6</td><td>${esc(p.tr)}</td><td>${esc(p.quiz)}</td><td>${esc(p.test)}</td><td style="font-size:12px">${esc(String(p.time).slice(0, 16).replace("T", " "))}</td></tr>`).join("")}</table></td></tr>` : "";
-    return `<tr class="clickrow" onclick="TD.open=TD.open==='${s.sid}'?null:'${s.sid}';teacherView()"><td>${esc(s.sid)}</td><td class="l"><b>${esc(s.name)}</b>${s.lt ? `<div style="font-size:12px;color:var(--pri);font-weight:700" title="${esc(s.lt.steps)}">📏 ${esc(s.lt.level)}</div>` : ""}</td><td>${s.ps.filter(p => +p.st > 0).length}<span class="muted" style="font-size:12px"> /${s.ps.length}</span></td><td>${full}</td><td>${s.gram ? `${+s.gram.st || 0}/${GRAM.length}` : ""}${s.gl ? `<div style="font-size:12px;color:var(--pri);font-weight:700">📝 답 보기 ▾</div>` : ""}</td><td>🏅 ${st}</td><td>${Object.keys(s.att).length}</td>
+    return `<tr class="clickrow" onclick="TD.open=TD.open==='${s.sid}'?null:'${s.sid}';teacherView()"><td>${sidLabel(s.sid)}</td><td class="l"><b>${esc(s.name)}</b>${s.lt ? `<div style="font-size:12px;color:var(--pri);font-weight:700" title="${esc(s.lt.steps)}">📏 ${esc(s.lt.level)}</div>` : ""}</td><td>${s.ps.filter(p => +p.st > 0).length}<span class="muted" style="font-size:12px"> /${s.ps.length}</span></td><td>${full}</td><td>${s.gram ? `${+s.gram.st || 0}/${GRAM.length}` : ""}${s.gl ? `<div style="font-size:12px;color:var(--pri);font-weight:700">📝 답 보기 ▾</div>` : ""}</td><td>🏅 ${st}</td><td>${Object.keys(s.att).length}</td>
       ${dates.map(d => `<td class="${s.att[d] ? "yes" : ""}">${s.att[d] ? "✔" : ""}</td>`).join("")}</tr>${det}`;
   }).join("");
   app.innerHTML = `<header><div class="hbar"><div class="logo">👩‍🏫 영어 독해 멘토링 · 선생님</div><div class="who"><button class="ghost small" onclick="tLoad()">새로고침</button><button class="ghost small" onclick="tCopy()">엑셀용 복사</button></div></div></header>
-  <div class="wrap">${qnaHTML(f)}${typeof tGramWrong === "function" ? tGramWrong(shown) : ""}<div class="card"><div class="row"><input id="tf" placeholder="학번 앞자리(예: 103)나 이름으로 찾기" value="${esc(f)}" style="max-width:320px"><span class="muted">학생 ${shown.length}명 · 줄을 누르면 지문별 기록과 기초 문법 퀴즈 답이 펼쳐져요</span></div>
-    <div class="tscroll" style="margin-top:10px"><table class="tg"><tr><th>학번</th><th class="l">이름</th><th>공부한 지문<br>/받은 지문</th><th>완주</th><th>기초 문법<br>통과</th><th>스티커</th><th>출석일</th>${dates.map(d => `<th>${d.slice(5).replace("-", "/")}</th>`).join("")}</tr>${rows}</table></div></div></div>`;
+  <div class="wrap">${qnaHTML(f)}${typeof tGramWrong === "function" ? tGramWrong(shown) : ""}<div class="card"><div class="row"><input id="tf" placeholder="이름이나 학번 앞자리로 찾기" value="${esc(f)}" style="max-width:320px"><span class="muted">학생 ${shown.length}명 · 줄을 누르면 지문별 기록과 기초 문법 퀴즈 답이 펼쳐져요</span></div>
+    <div class="tscroll" style="margin-top:10px"><table class="tg"><tr><th>학번·비번</th><th class="l">이름</th><th>공부한 지문<br>/받은 지문</th><th>완주</th><th>기초 문법<br>통과</th><th>스티커</th><th>출석일</th>${dates.map(d => `<th>${d.slice(5).replace("-", "/")}</th>`).join("")}</tr>${rows}</table></div></div></div>`;
   document.querySelectorAll("[data-qa]").forEach(el => el.oninput = () => { (TD.drafts = TD.drafts || {})[el.dataset.qa] = el.value; });
   const tf = document.getElementById("tf");
   tf.oninput = () => { TD.filter = tf.value; const pos = tf.selectionStart; teacherView(); const n = document.getElementById("tf"); n.focus(); n.setSelectionRange(pos, pos); };
