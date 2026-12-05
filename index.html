@@ -1286,7 +1286,7 @@ function bookRows2(p) {
   bookGroups(p).forEach((g, i) => {
     if (i) out.push(["", ""]);
     if (g.label) out.push([g.label, ""]);
-    g.words.forEach(x => out.push([x.ipa ? x.w + "  " + x.ipa : x.w, x.m])); // 시트 프로그램이 2칸만 받아서 발음은 영어 칸에 함께
+    g.words.forEach(x => out.push([x.w, x.m, x.ipa || ""])); // 셋째 칸(발음)은 보낼 때 ipa로 따로 뺌
   });
   return out;
 }
@@ -1358,7 +1358,9 @@ async function toMySheet(pid) {
   }
   const win = window.open("", "_blank"); // 팝업 차단을 피하려고 클릭 직후 먼저 연다
   const book = S.me.name + " 단어장";
-  const payload = JSON.stringify({ title, name: S.me.name, book, file: book, rows }); // file: 예전 버전 Apps Script 호환
+  // 발음은 rows와 같은 순서의 ipa 배열로 따로 보냄 → 예전 시트 프로그램은 무시하고 2칸, 새 프로그램은 3칸
+  const ipa = rows.map(r => r[2] || ""); rows = rows.map(r => [r[0], r[1]]);
+  const payload = JSON.stringify({ title, name: S.me.name, book, file: book, rows, ipa }); // file: 예전 버전 Apps Script 호환
   const url = MY_SHEETS_URL + "?" + await packForUrl(payload);
   if (win) { win.opener = null; win.location.href = url; } else location.href = url;
   alert('새 탭에서 내 구글 시트를 만들고 있어요.\n처음 한 번은 학교 구글 계정을 고르고 [허용]을 눌러 주세요. (허용한 뒤 시트가 안 생기면 버튼을 한 번 더 누르세요)\n완료되면 [내 구글 시트 열기]를 누르세요.');
