@@ -113,6 +113,9 @@ svg.arr{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 .vlist{display:grid;gap:8px}
 .vrow{display:grid;grid-template-columns:160px 1fr auto 40px;gap:8px;align-items:center}
 .vrow b{font-family:Georgia,serif;font-size:18px}
+.ipa{display:block;font-family:"Segoe UI","Noto Sans","Lucida Sans Unicode",sans-serif;font-weight:400;font-size:13px;color:#6b7280;letter-spacing:.2px}
+.ipa:empty{display:none}
+.vpair .ipa{display:inline;margin-left:6px}
 .vrow button{padding:6px;background:#fff;color:var(--bad);border:1.5px solid var(--line)}
 .vrow button.dic{color:var(--pri);padding:6px 10px;font-size:14px;white-space:nowrap}
 @media (max-width:560px){.vrow{grid-template-columns:1fr auto 40px}.vrow input{grid-column:1/-1;grid-row:2}}
@@ -127,7 +130,7 @@ svg.arr{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
   .ppage:last-child{page-break-after:auto}
   .ppage h1{font-size:20px;margin:0 0 4px}.ppage .pname{margin-bottom:10px;color:#444}
   .ppage table{width:100%;border-collapse:collapse}.ppage th,.ppage td{border:1px solid #999;padding:6px 8px;text-align:left;font-size:14px}
-  .ppage th{background:#eef}.ppage .pw{font-family:Georgia,serif;font-weight:700;width:38%}
+  .ppage th{background:#eef}.ppage .pw{font-family:Georgia,serif;font-weight:700;width:30%}.ppage .pi{font-family:"Segoe UI","Noto Sans",sans-serif;color:#555;width:22%}
   .ppage .pg{font-size:16px;margin:16px 0 6px}
 }
 .vpairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 14px}
@@ -390,6 +393,44 @@ function popSticker(s, t) {
 // 문장 → 토큰
 function toks(s) { return String(s).match(/[A-Za-z]+(?:['’-][A-Za-z]+)*|[^A-Za-z]+/g) || []; }
 function isW(t) { return /^[A-Za-z]/.test(t); }
+// ── 발음기호: ipa.js(CMU 발음사전 → 국제음성기호)를 단어장에 들어갈 때 불러옴. 없는 낱말은 무료 사전 API로 찾아 기기에 저장
+let IPA = null, IPA_P = null;
+const IPA_KEY = "eng-mentor-ipa", IPA_WEB = (() => { try { return JSON.parse(localStorage.getItem(IPA_KEY) || "{}"); } catch (e) { return {}; } })(), IPA_ASK = new Set();
+function ensureIPA() {
+  if (!IPA_P) IPA_P = new Promise(ok => {
+    const s = document.createElement("script"); s.src = "ipa.js?v=20261205";
+    s.onload = () => { IPA = new Map(IPA_TXT.split("\n").map(l => { const i = l.indexOf(" "); return [l.slice(0, i), l.slice(i + 1)]; })); fillIPA(); ok(); };
+    s.onerror = () => { IPA = new Map(); ok(); };
+    document.head.append(s);
+  });
+  return IPA_P;
+}
+function ipaOf(w) {
+  if (!IPA) { ensureIPA(); return ""; }
+  const toks = String(w).toLowerCase().replace(/[’]/g, "'").split(/[^a-z']+/).map(t => t.replace(/'s$/, "").replace(/^'+|'+$/g, "")).filter(Boolean);
+  if (!toks.length) return "";
+  const r = [];
+  for (const t of toks) {
+    const x = IPA.has(t) ? IPA.get(t) : IPA_WEB[t];
+    if (x == null) { webIPA(t); return ""; }
+    if (!x) return "";
+    r.push(x);
+  }
+  return "/" + r.join(" ") + "/";
+}
+function webIPA(t) {
+  if (IPA_ASK.has(t)) return; IPA_ASK.add(t);
+  fetch("https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(t)).then(r => r.ok ? r.json() : []).catch(() => null).then(d => {
+    if (d == null) return; // 인터넷이 안 되면 다음에 다시
+    let x = "";
+    for (const e of Array.isArray(d) ? d : []) { for (const ph of [{ text: e.phonetic }].concat(e.phonetics || [])) if (ph && ph.text) { x = ph.text; break; } if (x) break; }
+    IPA_WEB[t] = x.replace(/^[\/\[]|[\/\]]$/g, "").replace(/ɹ/g, "r").replace(/ɾ/g, "t").replace(/ɝ/g, "ɜːr").replace(/ɚ/g, "ər");
+    try { localStorage.setItem(IPA_KEY, JSON.stringify(IPA_WEB)); } catch (e) {}
+    fillIPA();
+  });
+}
+function ipaSpan(w) { return `<span class="ipa" data-ipa="${esc(w)}">${esc(ipaOf(w))}</span>`; }
+function fillIPA() { document.querySelectorAll("[data-ipa]").forEach(el => { const x = ipaOf(el.dataset.ipa); if (x && el.textContent !== x) el.textContent = x; }); }
 function norm(w) { return String(w).toLowerCase().replace(/[’]/g, "'").replace(/[^a-z' -]/g, "").replace(/\s+/g, " ").trim(); }
 function stems(w) {
   w = norm(w); const out = new Set([w]);
@@ -1180,7 +1221,7 @@ function vVoc(p) {
   if (p.voc.done) {
     const cards = list.map((v, i) => `<div class="fcard ${V.flip[i] ? "flip" : ""}" onclick="V.flip[${i}]=!V.flip[${i}];render()">
        <span class="ck" onclick="event.stopPropagation();knowIt(${i})">${p.voc.known[norm(v.w)] ? "✅" : "⬜"}</span>
-       ${V.flip[i] ? `<div style="font-weight:800;font-size:18px">${esc(v.m)}</div><div class="muted">${esc(v.w)}</div>` : `<div class="fw">${esc(v.w)}</div>`}</div>`).join("");
+       ${V.flip[i] ? `<div style="font-weight:800;font-size:18px">${esc(v.m)}</div><div class="muted">${esc(v.w)}</div>` : `<div class="fw">${esc(v.w)}</div>${ipaSpan(v.w)}`}</div>`).join("");
     const known = list.filter(v => p.voc.known[norm(v.w)]).length;
     return `<div class="card"><h2>📒 내 단어장 외우기</h2>
       <div class="muted">카드를 눌러 뒤집어 보고, 외운 단어는 오른쪽 위 ⬜를 눌러 ✅로 바꿔요. (${known}/${list.length} 외움)</div>
@@ -1191,7 +1232,7 @@ function vVoc(p) {
   const inList = new Set(list.map(v => norm(v.w)));
   const tokIn = (i, j, t) => list.some(v => v.pos === i + "-" + j) || inList.has(norm(t)) ? "v" : "";
   const rec = p.d.vocab.filter(v => !inList.has(norm(v.w)));
-  const rows = list.map((v, i) => `<div class="vrow"><b>${esc(v.w)}</b><input data-vm="${i}" value="${esc(v.m)}" placeholder="뜻을 써요"><span>${v.m.trim() ? "" : `<button class="dic" onclick="naver(${JSON.stringify(v.w).replace(/"/g, "&quot;")})">🔎 사전</button>`}</span><button onclick="rmVoc(${i})">✕</button></div>`).join("");
+  const rows = list.map((v, i) => `<div class="vrow"><b>${esc(v.w)}${ipaSpan(v.w)}</b><input data-vm="${i}" value="${esc(v.m)}" placeholder="뜻을 써요"><span>${v.m.trim() ? "" : `<button class="dic" onclick="naver(${JSON.stringify(v.w).replace(/"/g, "&quot;")})">🔎 사전</button>`}</span><button onclick="rmVoc(${i})">✕</button></div>`).join("");
   const blanks = list.filter(v => !v.m.trim()).length;
   const ask = blanks ? `<div class="hint-box" style="margin-top:12px"><b>뜻이 안 나온 단어가 ${blanks}개 있어요.</b> 직접 쓰거나, <b>🔎 사전</b>으로 찾아보거나, ChatGPT에게 한 번에 물어볼 수 있어요.
       <div class="row" style="margin-top:8px"><button class="soft small" onclick="openGPT(meanPrompt(cur()))">📋 뜻 묻는 프롬프트 복사 + ChatGPT 열기</button></div>
@@ -1220,7 +1261,7 @@ function vocGroups(p) {
   const g = { "통과": [], "불통": [], "미응시": [] };
   p.voc.list.forEach(v => g[wordStatus(p, v)].push(v));
   const box = k => g[k].length ? `<div style="margin-top:12px"><div class="row" style="justify-content:space-between"><b style="color:${WS[k][1]}">${WS[k][0]} ${k === "미응시" ? "아직 시험 안 본" : k} 단어 ${g[k].length}개</b></div>
-      <div class="vpairs" style="margin-top:6px">${g[k].map(v => `<div class="vpair"><b>${esc(v.w)}</b><span>${esc(v.m)}</span></div>`).join("")}</div></div>` : "";
+      <div class="vpairs" style="margin-top:6px">${g[k].map(v => `<div class="vpair"><b>${esc(v.w)}${ipaSpan(v.w)}</b><span>${esc(v.m)}</span></div>`).join("")}</div></div>` : "";
   return `<div class="card"><h2>🗂️ 시험 결과로 나눈 단어장</h2>
     <div class="muted">단어 시험에서 맞힌 단어(통과)와 틀린 단어(불통)를 나눠 보여 줘요. 오답 재시험에서 맞히면 통과로 옮겨 가요.</div>
     ${box("불통")}${box("통과")}${box("미응시")}
@@ -1231,7 +1272,7 @@ function vocGroups(p) {
 const MY_SHEETS_URL = "https://script.google.com/a/macros/mmhs.hs.kr/s/AKfycbwpQWbnEn-Fd_P3cnRlY_Yz78xijd5JQ_2VUj4uDwgkxQRH8wUIRh2ofu6SY-kyeikS/exec";
 const WS_ORDER = { "불통": 0, "통과": 1, "미응시": 2 };
 function bookWords(p) {
-  return p.voc.list.map(v => ({ w: v.w, m: v.m, res: wordStatus(p, v) })).sort((a, b) => WS_ORDER[a.res] - WS_ORDER[b.res]);
+  return p.voc.list.map(v => ({ w: v.w, m: v.m, ipa: ipaOf(v.w), res: wordStatus(p, v) })).sort((a, b) => WS_ORDER[a.res] - WS_ORDER[b.res]);
 }
 // 시험 결과별로 묶은 [{label, words}] — 시험을 아직 안 봤으면 묶음 없이 한 덩어리
 function bookGroups(p) {
@@ -1245,17 +1286,27 @@ function bookRows2(p) {
   bookGroups(p).forEach((g, i) => {
     if (i) out.push(["", ""]);
     if (g.label) out.push([g.label, ""]);
-    g.words.forEach(x => out.push([x.w, x.m]));
+    g.words.forEach(x => out.push([x.ipa ? x.w + "  " + x.ipa : x.w, x.m])); // 시트 프로그램이 2칸만 받아서 발음은 영어 칸에 함께
+  });
+  return out;
+}
+function bookRows3(p) {
+  const out = [];
+  bookGroups(p).forEach((g, i) => {
+    if (i) out.push(["", "", ""]);
+    if (g.label) out.push([g.label, "", ""]);
+    g.words.forEach(x => out.push([x.w, x.ipa, x.m]));
   });
   return out;
 }
 function vxCard(pid) {
   const ps = (pid ? S.passages.filter(p => p.id === pid) : S.passages).filter(p => p.voc.list.length);
   if (!ps.length) return "";
+  ensureIPA(); // 시트 보내기 버튼은 팝업 때문에 기다릴 수 없어서 미리 불러 둠
   const arg = pid ? `'${pid}'` : "null";
   const sheetBtns = `<button onclick="toMySheet(null)">🟩 내 구글 시트로 보내기 (모든 지문 쌓기)</button>`;
   return `<div class="hint-box" style="margin-top:14px"><b>📤 내 단어장 저장하기</b>
-    <div class="muted" style="margin:4px 0 8px">단어와 뜻을 시험 결과별로 묶어서(❌ 불통 → ✅ 통과 → ⬜ 아직 안 본 단어) 저장해요. ${pid ? "" : "엑셀·PDF는 지문마다 다른 시트·쪽으로 나뉘어요."}</div>
+    <div class="muted" style="margin:4px 0 8px">단어·발음·뜻을 시험 결과별로 묶어서(❌ 불통 → ✅ 통과 → ⬜ 아직 안 본 단어) 저장해요. ${pid ? "" : "엑셀·PDF는 지문마다 다른 시트·쪽으로 나뉘어요."}</div>
     <div class="row"><button class="ghost" onclick="saveXlsx(${arg})">📊 엑셀 저장</button><button class="ghost" onclick="savePdf(${arg})">📄 PDF 저장</button></div>
     <div style="margin-top:10px"><div class="muted" style="margin-bottom:4px">🟩 <b>내 구글 시트</b>: 학교 구글 계정의 <b>"${esc(S.me.name)} 단어장"</b> 시트의 <b>"모든 지문"</b> 탭에 지금까지 공부한 지문의 단어가 순서대로(먼저 공부한 지문이 위, 새 지문은 그 아래) 쌓여요. 새 지문을 공부한 뒤 다시 보내면 아래에 이어 붙어요.</div>
     <div class="row">${sheetBtns}</div></div></div>`;
@@ -1264,25 +1315,27 @@ function fileBase(pid) {
   const p = pid && S.passages.find(x => x.id === pid);
   return (S.me.name + " 단어장" + (p ? " - " + p.d.title : "")).replace(/[\\/:*?"<>|]/g, " ").slice(0, 80);
 }
-function saveXlsx(pid) {
+async function saveXlsx(pid) {
+  await ensureIPA();
   const ps = (pid ? S.passages.filter(p => p.id === pid) : S.passages.slice().reverse()).filter(p => p.voc.list.length);
   if (!ps.length) return toast("저장할 단어가 없어요");
   const sheets = ps.map(p => ({
     name: p.d.title,
-    widths: [28, 50],
-    rows: [[p.d.title + " 단어장"], ["이름: " + S.me.name], [], ["영어", "한국어 뜻"]].concat(bookRows2(p)),
+    widths: [28, 26, 50],
+    rows: [[p.d.title + " 단어장"], ["이름: " + S.me.name], [], ["영어", "발음", "한국어 뜻"]].concat(bookRows3(p)),
   }));
   downloadBlob(makeXlsxBook(sheets), fileBase(pid) + ".xlsx");
   toast("엑셀 파일을 저장했어요");
 }
-function savePdf(pid) {
+async function savePdf(pid) {
+  await ensureIPA();
   const ps = (pid ? S.passages.filter(p => p.id === pid) : S.passages.slice().reverse()).filter(p => p.voc.list.length);
   if (!ps.length) return toast("저장할 단어가 없어요");
   alert('인쇄 창이 열리면 [대상] 또는 [프린터]를 "PDF로 저장"으로 바꾸고 [저장]을 누르세요.');
   let box = document.getElementById("printArea");
   if (!box) { box = document.createElement("div"); box.id = "printArea"; document.body.append(box); }
   box.innerHTML = ps.map(p => `<section class="ppage"><h1>${esc(p.d.title)} 단어장</h1><div class="pname">이름: ${esc(S.me.name)}</div>
-    ${bookGroups(p).map(g => `${g.label ? `<h2 class="pg">${esc(g.label)}</h2>` : ""}<table><tr><th>영어</th><th>한국어 뜻</th></tr>${g.words.map(x => `<tr><td class="pw">${esc(x.w)}</td><td>${esc(x.m)}</td></tr>`).join("")}</table>`).join("")}</section>`).join("");
+    ${bookGroups(p).map(g => `${g.label ? `<h2 class="pg">${esc(g.label)}</h2>` : ""}<table><tr><th>영어</th><th>발음</th><th>한국어 뜻</th></tr>${g.words.map(x => `<tr><td class="pw">${esc(x.w)}</td><td class="pi">${esc(x.ipa)}</td><td>${esc(x.m)}</td></tr>`).join("")}</table>`).join("")}</section>`).join("");
   const old = document.title; document.title = fileBase(pid);
   setTimeout(() => { window.print(); document.title = old; }, 50);
 }
