@@ -522,7 +522,7 @@ function jsonSpec() {
 "sentences": [{"en": "sentence 1", "ko": "자연스러운 한국어 번역", "keys": ["이 번역에 꼭 들어가야 할 짧은 한국어 핵심어 2~4개 (어간 위주, 같은 뜻의 다른 표현은 / 로 함께: 예 정신/마음, 오랫동안/오랜 시간)"]}],
 "topic": {"ko": "글의 주제 (한국어 한 문장)", "en": "topic as an English phrase"},
 "keywords": ["3-6 key English words or phrases exactly as written in the passage"],
-"marks": {"subject": ["every noun or noun phrase in the passage that NAMES the one main subject, copied exactly: the subject itself plus other names for it (e.g. 'learning journal', 'this method', 'This process', 'The journal'). Never include verbs, effects, features, results or examples"], "descriptions": ["phrases copied exactly from the passage that say what the subject does, its effects or its features (never the subject's name itself)"],"nounPhrases": ["long noun phrases (4+ words) copied exactly from the passage"], "modifiers": [{"text": "a long adjective phrase, participle phrase or relative clause copied exactly from the passage", "noun": "the single noun it modifies, exactly as written"}]},
+"marks": {"subject": ["every noun or noun phrase in the passage that NAMES the one main subject, copied exactly: the subject itself plus other names for it (e.g. 'learning journal', 'this method', 'This process', 'The journal'). Never include verbs, effects, features, results or examples"], "restated": ["every short phrase, copied exactly, that repeats the CORE ACTION of the main subject in other words: what people do when using it, including in examples (e.g. for a learning journal: 'Writing questions', 'link key events to their causes', 'explain links', 'showing'). Check every sentence. Only the verb and its object, never a whole clause; not benefits or results"], "descriptions": ["phrases copied exactly from the passage that say what the subject does, its effects or its features (never the subject's name itself)"],"nounPhrases": ["long noun phrases (4+ words) copied exactly from the passage"], "modifiers": [{"text": "a long adjective phrase, participle phrase or relative clause copied exactly from the passage", "noun": "the single noun it modifies, exactly as written"}]},
 "structure": {"type": "두괄식 / 미괄식 / 양괄식 / 중괄식 / 나열식 중 하나", "roles": ["one per sentence, each one of: 도입, 주제문, 근거, 예시, 대조·반론, 부연, 결론"], "summary": "글의 전개 구조 설명 (한국어 1~2문장)"},
 "questions": [
  {"type": "주제", "q": "다음 글의 주제로 가장 적절한 것은?", "choices": ["five English options"], "answer": 1, "explain": "한국어 해설"},
@@ -574,6 +574,7 @@ function buildPassage(o, lv, tp) {
       keywords: (o.keywords || []).map(String), repeated: (o.repeated || []).map(String),
       marks: {
         subject: ((o.marks || {}).subject || []).map(String),
+        restated: ((o.marks || {}).restated || []).map(String),
         descriptions:((o.marks || {}).descriptions || []).map(String),
         nounPhrases: ((o.marks || {}).nounPhrases || []).map(String),
         modifiers: ((o.marks || {}).modifiers || []).filter(Boolean).map(m => typeof m === "string" ? { text: m, noun: "" } : { text: String(m.text || ""), noun: String(m.noun || "") }),
@@ -1033,8 +1034,8 @@ function vStruct(p) {
 }
 const PENS = [["k", "🩷 키워드 형광펜"], ["u", "〰️ 키워드 서술 밑줄"],["n", "[ ] 긴 명사구"], ["m", "( ) 수식어구·절 ↷"], ["x", "🧽 지우개"]];
 const PEN_HELP = {
-  k: "<b>핑크 형광펜</b> — 글이 무엇에 대한 것인지, 그 중심 대상(키워드)만 눌러 칠해요. 같은 대상을 다른 말(this method 등)로 바꿔 부르면 그것도 칠해요.",
-  u: "<b>핑크 밑줄</b> — 키워드의 효과나 특성(키워드가 무엇을 하고 어떻다고 말하는지)은 칠하지 말고 밑줄을 그어요.",
+  k: "<b>핑크 형광펜</b> — 글이 무엇에 대한 것인지, 그 중심 대상(키워드)만 눌러 칠해요. 같은 대상을 다른 말(this method 등)로 바꿔 부르거나, 그 핵심 활동을 다른 말로 다시 말하면 그것도 칠해요.",
+  u: "<b>핑크 밑줄</b> — 키워드의 효과나 특성(그래서 무엇이 좋아지고 어떻다고 말하는지)은 칠하지 말고 밑줄을 그어요.",
   n: "<b>[ ] 긴 명사구</b> — 명사구의 <b>첫 단어</b>를 누르고 <b>끝 단어</b>를 누르면 대괄호로 묶여요.",
   m: "<b>( ) 수식어구·절</b> — 꾸며 주는 형용사구나 절의 <b>첫 단어 → 끝 단어</b>를 눌러 괄호로 묶은 뒤, <b>꾸밈을 받는 명사</b>를 누르면 아래로 화살표가 이어져요.",
   x: "<b>지우개</b> — 단어를 누르면 그 단어의 형광펜·밑줄과, 그 단어가 들어간 괄호·화살표가 지워져요.",
@@ -1093,12 +1094,19 @@ function findSpans(p, text, onlyFirst) {
   }
   return out;
 }
+// 중심 대상을 다시 가리키는 말(this method, This process, the journal 등)은 GPT 목록에 빠져도 앱이 찾아 더함
+const BACK_NOUNS = "method|process|approach|practice|technique|habit|activity|strategy|tool|system";
+function backRefs(p, subject) {
+  const head = (String(subject[0] || "").match(/[A-Za-z]+/g) || []).pop();
+  const re = new RegExp(`\\b(?:(?:this|these|such) (?:${BACK_NOUNS})(?:e?s)?${head ? `|(?:this|these|the) ${head}(?:e?s)?` : ""})\\b`, "gi");
+  return p.d.sentences.flatMap(s => s.en.match(re) || []);
+}
 function aiStruct(p) {
   const m = p.d.marks || {}, st = { hl: {}, ul: {}, br: [] };
   const paint = (list, fn) => (list || []).forEach(t => findSpans(p, t).forEach(([i, s, e]) => {
     toks(p.d.sentences[i].en).forEach((tok, j) => { if (j >= s && j <= e && isW(tok)) fn(i + "-" + j); });
   }));
-  // 형광펜은 글의 중심 대상을 가리키는 말에만. 효과·특성을 말하는 부분은 밑줄만
+  // 형광펜은 글의 중심 대상을 가리키는 말과, 그 핵심 활동을 바꿔 말한 부분에. 효과·특성을 말하는 부분은 밑줄만
   let subject = m.subject || [];
   if (!subject.length) {
     // 예전에 받은 지문: 첫 키워드를 중심 대상으로 보고, 그 끝 단어가 들어간 짧은 반복 표현만 더함
@@ -1110,7 +1118,7 @@ function aiStruct(p) {
       return w.length <= 3 && w.length && stems(norm(w[w.length - 1])).some(x => head.includes(x));
     })];
   }
-  paint(subject, k => { st.hl[k] = "k"; });
+  paint([...subject, ...(m.restated || []), ...backRefs(p, subject)], k => { st.hl[k] = "k"; });
   paint(m.descriptions, k => { if (!st.hl[k]) st.ul[k] = 1; });
   (m.nounPhrases || []).forEach(t => findSpans(p, t, true).forEach(([i, s, e]) => st.br.push({ t: "n", s: i + "-" + s, e: i + "-" + e })));
   (m.modifiers || []).forEach(md => {
