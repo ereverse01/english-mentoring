@@ -1804,7 +1804,9 @@ function teacherView() {
   app.innerHTML = `<header><div class="hbar"><div class="logo">👩‍🏫 영어 독해 멘토링 · 선생님</div><div class="who"><button class="ghost small" onclick="tLoad()">새로고침</button><button class="ghost small" onclick="tCopy()">엑셀용 복사</button></div></div></header>
   <div class="wrap">${qnaHTML(f)}${typeof tGramWrong === "function" ? tGramWrong(shown) : ""}<div class="card"><div class="row"><input id="tf" placeholder="이름이나 학번 앞자리로 찾기" value="${esc(f)}" style="max-width:320px"><span class="muted">학생 ${shown.length}명 · 줄을 누르면 지문별 기록과 기초 문법 퀴즈 답이 펼쳐져요</span></div>
     <div class="tscroll" style="margin-top:10px"><table class="tg"><tr><th>학번·비번</th><th class="l">이름</th><th>공부한 지문<br>/받은 지문</th><th>완주</th><th>기초 문법<br>통과</th><th>스티커</th><th>출석일</th>${dates.map(d => `<th>${d.slice(5).replace("-", "/")}</th>`).join("")}</tr>${rows}</table></div></div></div>`;
-  document.querySelectorAll("[data-qa]").forEach(el => el.oninput = () => { (TD.drafts = TD.drafts || {})[el.dataset.qa] = el.value; });
+  // 답변 칸: 쓴 글 길이에 맞춰 저절로 늘어남(최소 160px)
+  const fit = el => { el.style.height = "auto"; el.style.height = Math.max(160, el.scrollHeight + 4) + "px"; };
+  document.querySelectorAll("[data-qa]").forEach(el => { fit(el); el.oninput = () => { (TD.drafts = TD.drafts || {})[el.dataset.qa] = el.value; fit(el); }; });
   const tf = document.getElementById("tf");
   tf.oninput = () => { TD.filter = tf.value; const pos = tf.selectionStart; teacherView(); const n = document.getElementById("tf"); n.focus(); n.setSelectionRange(pos, pos); };
 }
@@ -1821,7 +1823,7 @@ function qnaHTML(f) {
       ${q.sent ? `<div class="en" style="font-size:15px;color:var(--sub)">“${esc(q.sent)}”</div>` : ""}
       <div style="margin:4px 0"><b>🙋 ${esc(q.q)}</b></div>
       ${q.pid ? `<div style="margin:2px 0 6px"><button class="ghost small" onclick="tPassage('${q.qid}')">${(TD.pOpen || {})[q.qid] ? "📖 지문 접기" : "📖 지문 전체 보기"}</button></div>${(TD.pOpen || {})[q.qid] ? tPassageHTML(q) : ""}` : ""}
-      <textarea data-qa="${q.qid}" style="min-height:56px" placeholder="답변을 써 주세요">${esc(d != null ? d : q.a)}</textarea>
+      <textarea data-qa="${q.qid}" style="min-height:160px;font-size:16px;line-height:1.6;resize:vertical" placeholder="답변을 써 주세요">${esc(d != null ? d : q.a)}</textarea>
       <div class="row" style="margin-top:6px"><button class="small" onclick="tAnswer('${q.qid}')">${q.a ? "답변 고치기" : "답변 보내기"}</button>${q.a ? `<span class="muted">✅ 답변함</span>` : ""}</div></div>`;
   };
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🙋 학생 질문 <span class="badge" style="font-size:14px">답변 대기 ${wait.length}</span></h2>
