@@ -1801,7 +1801,7 @@ function teacherView() {
     return `<tr class="clickrow" onclick="TD.open=TD.open==='${s.sid}'?null:'${s.sid}';teacherView()"><td>${sidLabel(s.sid)}</td><td class="l"><b>${esc(s.name)}</b>${s.lt ? `<div style="font-size:12px;color:var(--pri);font-weight:700" title="${esc(s.lt.steps)}">📏 ${esc(s.lt.level)}</div>` : ""}</td><td>${s.ps.filter(p => +p.st > 0).length}<span class="muted" style="font-size:12px"> /${s.ps.length}</span></td><td>${full}</td><td>${s.gram ? `${+s.gram.st || 0}/${GRAM.length}` : ""}${s.gl ? `<div style="font-size:12px;color:var(--pri);font-weight:700">📝 답 보기 ▾</div>` : ""}</td><td>🏅 ${st}</td><td>${Object.keys(s.att).length}</td>
       ${dates.map(d => `<td class="${s.att[d] ? "yes" : ""}">${s.att[d] ? "✔" : ""}</td>`).join("")}</tr>${det}`;
   }).join("");
-  app.innerHTML = `<header><div class="hbar"><div class="logo">👩‍🏫 영어 독해 멘토링 · 선생님</div><div class="who"><button class="ghost small" onclick="tLoad()">새로고침</button><button class="ghost small" onclick="tCopy()">엑셀용 복사</button></div></div></header>
+  app.innerHTML = `<header><div class="hbar"><div class="logo">👩‍🏫 영어 독해 멘토링 · 선생님</div><div class="who"><button class="ghost small" onclick="tLoad()">새로고침</button><button class="ghost small" onclick="tCopy()">엑셀용 복사</button><button class="ghost small" onclick="tLogout()">나가기</button></div></div></header>
   <div class="wrap">${qnaHTML(f)}${typeof tGramWrong === "function" ? tGramWrong(shown) : ""}<div class="card"><div class="row"><input id="tf" placeholder="이름이나 학번 앞자리로 찾기" value="${esc(f)}" style="max-width:320px"><span class="muted">학생 ${shown.length}명 · 줄을 누르면 지문별 기록과 기초 문법 퀴즈 답이 펼쳐져요</span></div>
     <div class="tscroll" style="margin-top:10px"><table class="tg"><tr><th>학번·비번</th><th class="l">이름</th><th>공부한 지문<br>/받은 지문</th><th>완주</th><th>기초 문법<br>통과</th><th>스티커</th><th>출석일</th>${dates.map(d => `<th>${d.slice(5).replace("-", "/")}</th>`).join("")}</tr>${rows}</table></div></div></div>`;
   // 답변 칸: 쓴 글 길이에 맞춰 저절로 늘어남(최소 160px)
@@ -1872,6 +1872,13 @@ async function tAnswer(qid) {
     if (TD.drafts) delete TD.drafts[qid];
     teacherView(); toast("답변을 보냈어요");
   } catch (e) { toast("연결에 실패했어요"); }
+}
+// 선생님 화면 나가기: 이 창에 기억한 암호를 지우고 학생 화면(첫 화면)으로
+function tLogout() {
+  const unsent = Object.entries((TD && TD.drafts) || {}).some(([qid, v]) => { const q = TD.qna.find(x => x.qid === qid); return v.trim() && (!q || v !== q.a); });
+  if (unsent && !confirm("보내지 않은 답변이 있어요. 그래도 나갈까요?")) return;
+  sessionStorage.removeItem("em-tpw"); TD = null;
+  location.replace(location.pathname);
 }
 async function tLoad() {
   const el = document.getElementById("tpw");
