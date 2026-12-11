@@ -1047,7 +1047,7 @@ function quizWrongCards(p) {
       const tag = ci + 1 === q.answer ? " ✓ 정답" : pick === ci + 1 ? " ✗ 내 답" : "";
       return `<div class="choice ${cls}" style="padding:10px 16px;border-radius:12px">${label}<b style="font-family:inherit">${tag}</b></div>`;
     }).join("");
-    cards.push(`<div class="card"><div class="q" style="margin:0"><div class="qt"><span class="badge">${esc(q.type)}</span> ${qi + 1}. ${esc(q.q)}</div>${body}<div>${ch}</div>
+    cards.push(`<div class="card" data-fit="1"><div class="q" style="margin:0"><div class="qt"><span class="badge">${esc(q.type)}</span> ${qi + 1}. ${esc(q.q)}</div>${body}<div>${ch}</div>
       <div class="fb no">❌ 내 답 ${pick ? NUMS[pick - 1] : "(안 고름)"} → 정답 ${NUMS[q.answer - 1]}</div><div class="explain">💡 ${esc(q.explain)}</div></div></div>`);
   });
   return cards;
@@ -1453,15 +1453,20 @@ function pdfSkip(el) { return el.tagName === "BUTTON" && !PDF_KEEP.some(c => el.
 async function buildPdf(blocks) {
   await pdfLibs();
   const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
-  const M = 10, W = 190, H = 277, GAP = 3; let y = M;
+  // 여백(mm): 제본할 수 있게 왼쪽을 넉넉히. 위·아래 15, 오른쪽 12, 왼쪽 25
+  const L = 25, R = 12, M = 15, W = 210 - L - R, H = 297 - M * 2, GAP = 3; let y = M;
   for (const el of blocks) {
     const c = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", ignoreElements: pdfSkip, logging: false });
     if (!c.width || !c.height) continue;
     const h = c.height * W / c.width;
     if (el.dataset && el.dataset.newpage && y > M) { doc.addPage(); y = M; }
-    if (h <= H) {
+    if (h > H && el.dataset && el.dataset.fit) {  // 한 쪽에 꼭 들어가야 하는 조각(수능형 한 문항): 잘라 넘기지 않고 줄여서 한 쪽에
+      if (y > M) { doc.addPage(); y = M; }
+      const fw = W * H / h;
+      doc.addImage(c.toDataURL("image/jpeg", .9), "JPEG", L + (W - fw) / 2, y, fw, H); y += H + GAP;
+    } else if (h <= H) {
       if (y + h > M + H && y > M) { doc.addPage(); y = M; }
-      doc.addImage(c.toDataURL("image/jpeg", .9), "JPEG", M, y, W, h); y += h + GAP;
+      doc.addImage(c.toDataURL("image/jpeg", .9), "JPEG", L, y, W, h); y += h + GAP;
     } else {  // 한 페이지보다 긴 조각은 페이지 단위로 자름
       const step = Math.floor(H * c.width / W);
       for (let sy = 0; sy < c.height; sy += step) {
@@ -1469,7 +1474,7 @@ async function buildPdf(blocks) {
         const part = document.createElement("canvas"); part.width = c.width; part.height = Math.min(step, c.height - sy);
         part.getContext("2d").drawImage(c, 0, -sy);
         const ph = part.height * W / c.width;
-        doc.addImage(part.toDataURL("image/jpeg", .9), "JPEG", M, y, W, ph); y += ph + GAP;
+        doc.addImage(part.toDataURL("image/jpeg", .9), "JPEG", L, y, W, ph); y += ph + GAP;
       }
     }
   }
