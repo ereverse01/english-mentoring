@@ -1008,7 +1008,7 @@ function vQuiz(p) {
   return `<div class="card"><h2>📝 수능형 문제</h2>
     ${sub ? `<div class="fb ok" style="font-size:18px">${p.quiz.score}점 (${qs.filter((q, i) => p.quiz.a[i] === q.answer).length}/${qs.length})</div>` : `<div class="muted">모두 풀고 제출하면 바로 채점하고 해설을 보여 줘요.</div>`}
     ${html}
-    <div class="row">${sub ? `<button class="ghost" onclick="retryQuiz()">🔄 다시 풀기</button>${qs.some((q, i) => p.quiz.a[i] !== q.answer) ? `<button class="soft" onclick="exportQuizWrong()">📄 틀린 문제 PDF로 보내기</button>` : ""}` : `<button onclick="submitQuiz()" ${answered < qs.length ? "disabled" : ""}>제출하기 (${answered}/${qs.length})</button>`}</div></div>`;
+    <div class="row">${sub ? `<button class="ghost" onclick="retryQuiz()">🔄 다시 풀기</button>${qs.some((q, i) => p.quiz.a[i] !== q.answer) ? `<button class="soft" onclick="exportQuizWrong()">📄 틀린 문제 PDF·카톡 보내기</button>` : ""}` : `<button onclick="submitQuiz()" ${answered < qs.length ? "disabled" : ""}>제출하기 (${answered}/${qs.length})</button>`}</div></div>`;
 }
 function pickQ(qi, c) { const p = cur(); if (p.quiz.done) return; p.quiz.a[qi] = c; saveLocal(); render(); }
 function submitQuiz() {
@@ -1018,12 +1018,18 @@ function submitQuiz() {
   earn(p, "quiz"); render();
 }
 // 틀린 수능형 문제만 모아 PDF: 지문 + 문제(내 답·정답 표시) + 해설
+function quizWrongIdx(p) { const qs = p.d.questions || []; return p.quiz && p.quiz.done ? qs.map((q, i) => i).filter(i => p.quiz.a[i] !== qs[i].answer) : []; }
 function exportQuizWrong() {
-  const p = cur(), qs = p.d.questions;
-  const wrong = qs.map((q, i) => i).filter(i => p.quiz.a[i] !== qs[i].answer);
-  if (!wrong.length) return toast("틀린 문제가 없어요");
+  const p = cur(), cards = quizWrongCards(p);
+  if (!cards.length) return toast("틀린 문제가 없어요");
+  exportPdf(cards, `${S.me.name} ${p.d.title} 수능형 틀린 문제 ${today()}`);
+}
+// 한 지문의 틀린 수능형 문제 PDF 조각들(제출 전이거나 다 맞혔으면 빈 목록). 첫 조각은 새 쪽에서 시작
+function quizWrongCards(p) {
+  const qs = p.d.questions, wrong = quizWrongIdx(p);
+  if (!wrong.length) return [];
   const right = qs.length - wrong.length;
-  const cards = [`<div class="card"><h2 style="margin:0 0 4px">📝 수능형 문제 — 틀린 문제 모음</h2>
+  const cards = [`<div class="card" data-newpage="1"><h2 style="margin:0 0 4px">📝 수능형 문제 — 틀린 문제 모음</h2>
     <div class="en" style="font-size:18px;font-weight:700">${esc(p.d.title)}</div>
     <div class="muted">이름: <b>${esc(S.me.name)}</b> · ${today()}</div>
     <div class="row" style="margin-top:10px;gap:10px"><div class="fb ok" style="margin:0">${p.quiz.score}점 (${right}/${qs.length})</div><div class="fb no" style="margin:0">틀린 문제 ${wrong.length}개</div></div></div>`];
@@ -1044,7 +1050,7 @@ function exportQuizWrong() {
     cards.push(`<div class="card"><div class="q" style="margin:0"><div class="qt"><span class="badge">${esc(q.type)}</span> ${qi + 1}. ${esc(q.q)}</div>${body}<div>${ch}</div>
       <div class="fb no">❌ 내 답 ${pick ? NUMS[pick - 1] : "(안 고름)"} → 정답 ${NUMS[q.answer - 1]}</div><div class="explain">💡 ${esc(q.explain)}</div></div></div>`);
   });
-  exportPdf(cards, `${S.me.name} ${p.d.title} 수능형 틀린 문제 ${today()}`);
+  return cards;
 }
 function retryQuiz() { const p = cur(); p.quiz.a = {}; p.quiz.done = false; touch(p); render(); window.scrollTo(0, 0); }
 
@@ -1366,6 +1372,8 @@ function vxCard(pid) {
   return `<div class="hint-box" style="margin-top:14px"><b>📤 내 단어장 저장하기</b>
     <div class="muted" style="margin:4px 0 8px">단어·발음·뜻을 시험 결과별로 묶어서(❌ 불통 → ✅ 통과 → ⬜ 아직 안 본 단어) 저장해요. ${pid ? "" : "엑셀·PDF는 지문마다 다른 시트·쪽으로 나뉘어요."}</div>
     <div class="row"><button class="ghost" onclick="saveXlsx(${arg})">📊 엑셀 저장</button><button class="ghost" onclick="savePdf(${arg})">📄 PDF·카톡 보내기</button></div>
+    ${ps.some(p => quizWrongIdx(p).length) ? `<div style="margin-top:8px"><button class="soft" onclick="saveAllPdf(${arg})">📦 틀린 문제 + 단어 한꺼번에 PDF·카톡 보내기</button>
+      <div class="muted" style="font-size:13px;margin-top:4px">수능형 문제에서 틀린 문제(내 답·정답·해설)와 단어장을 한 파일로 묶어요.</div></div>` : ""}
     <div style="margin-top:10px"><div class="muted" style="margin-bottom:4px">🟩 <b>내 구글 시트</b>: 내 구글 계정(학교·개인 모두 돼요)의 <b>"${esc(S.me.name)} 영어 멘토링 단어장"</b> 시트의 <b>"모든 지문"</b> 탭에 지금까지 공부한 지문의 단어가 순서대로(먼저 공부한 지문이 위, 새 지문은 그 아래) 쌓여요. 새 지문을 공부한 뒤 다시 보내면 아래에 이어 붙어요.</div>
     <div class="row">${sheetBtns}</div></div></div>`;
 }
@@ -1390,19 +1398,30 @@ async function savePdf(pid) {
   await ensureIPA();
   const ps = (pid ? S.passages.filter(p => p.id === pid) : S.passages.slice().reverse()).filter(p => p.voc.list.length);
   if (!ps.length) return toast("저장할 단어가 없어요");
+  exportPdf(ps.flatMap(vocabCards), fileBase(pid), () => printVocab(pid));
+}
+// 틀린 수능형 문제 + 단어장을 한 PDF로: 지문마다 틀린 문제 → 그 지문 단어장 순서
+async function saveAllPdf(pid) {
+  await ensureIPA();
+  const ps = pid ? S.passages.filter(p => p.id === pid) : S.passages.slice().reverse();
+  const cards = ps.flatMap(p => quizWrongCards(p).concat(p.voc.list.length ? vocabCards(p) : []));
+  if (!cards.length) return toast("보낼 틀린 문제나 단어가 없어요");
+  const one = pid && ps[0];
+  exportPdf(cards, (S.me.name + " 틀린 문제·단어장" + (one ? " - " + one.d.title : "") + " " + today()).replace(/[\\/:*?"<>|]/g, " ").slice(0, 80), () => printVocab(pid));
+}
+// 한 지문 단어장 PDF 조각들(새 쪽에서 시작, 표는 12줄씩)
+function vocabCards(p) {
   const TD = 'style="border:1px solid #bbb;padding:7px 10px;text-align:left;vertical-align:top;font-size:16px"';
   const head = `<tr><th ${TD}>영어</th><th ${TD}>발음</th><th ${TD}>한국어 뜻</th></tr>`;
   const cards = [];
-  ps.forEach(p => {
-    cards.push(`<div data-newpage="1" style="padding:14px 4px 4px"><h2 style="margin:0">📒 ${esc(p.d.title)} 단어장</h2><div class="muted">이름: <b>${esc(S.me.name)}</b> · ${today()}</div></div>`);
-    bookGroups(p).forEach(g => {
-      for (let i = 0; i < g.words.length; i += 12) {
-        const rows = g.words.slice(i, i + 12).map(x => `<tr><td ${TD}><b class="en" style="font-size:18px">${esc(x.w)}</b></td><td ${TD}><span style="font-family:'Segoe UI','Noto Sans',sans-serif;color:#555">${esc(x.ipa || "")}</span></td><td ${TD}>${esc(x.m)}</td></tr>`).join("");
-        cards.push(`<div style="padding:4px">${i === 0 && g.label ? `<h3 style="margin:10px 0 6px">${esc(g.label)}</h3>` : ""}<table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:30%"><col style="width:24%"><col></colgroup>${i === 0 ? head : ""}${rows}</table></div>`);
-      }
-    });
+  cards.push(`<div data-newpage="1" style="padding:14px 4px 4px"><h2 style="margin:0">📒 ${esc(p.d.title)} 단어장</h2><div class="muted">이름: <b>${esc(S.me.name)}</b> · ${today()}</div></div>`);
+  bookGroups(p).forEach(g => {
+    for (let i = 0; i < g.words.length; i += 12) {
+      const rows = g.words.slice(i, i + 12).map(x => `<tr><td ${TD}><b class="en" style="font-size:18px">${esc(x.w)}</b></td><td ${TD}><span style="font-family:'Segoe UI','Noto Sans',sans-serif;color:#555">${esc(x.ipa || "")}</span></td><td ${TD}>${esc(x.m)}</td></tr>`).join("");
+      cards.push(`<div style="padding:4px">${i === 0 && g.label ? `<h3 style="margin:10px 0 6px">${esc(g.label)}</h3>` : ""}<table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:30%"><col style="width:24%"><col></colgroup>${i === 0 ? head : ""}${rows}</table></div>`);
+    }
   });
-  exportPdf(cards, fileBase(pid), () => printVocab(pid));
+  return cards;
 }
 // (인터넷이 안 될 때 대신) 인쇄 창으로 단어장 PDF 저장
 async function printVocab(pid) {
