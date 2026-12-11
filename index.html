@@ -1033,14 +1033,13 @@ function quizWrongCards(p) {
     <div class="en" style="font-size:18px;font-weight:700">${esc(p.d.title)}</div>
     <div class="muted">이름: <b>${esc(S.me.name)}</b> · ${today()}</div>
     <div class="row" style="margin-top:10px;gap:10px"><div class="fb ok" style="margin:0">${p.quiz.score}점 (${right}/${qs.length})</div><div class="fb no" style="margin:0">틀린 문제 ${wrong.length}개</div></div></div>`];
-  // 문제에 따로 글이 없는(주제·제목 등) 문제가 있으면 지문 전체를 함께 실음
-  if (wrong.some(i => qs[i].type !== "순서" && !qs[i].text))
-    cards.push(`<div class="card"><h3>📖 지문</h3><div class="qtext">${esc(p.d.sentences.map(x => x.en).join(" "))}</div></div>`);
+  // 문제에 따로 글이 없는(주제·제목 등) 문제는 지문 전체를 그 문제 안에 넣음 → 지문과 문제가 같은 쪽에
+  const passage = `<div class="qtext">${esc(p.d.sentences.map(x => x.en).join(" "))}</div>`;
   wrong.forEach(qi => {
     const q = qs[qi], pick = p.quiz.a[qi];
     let body = "";
     if (q.type === "순서") body = `<div class="qtext">${esc(q.given)}</div>` + ["A", "B", "C"].map(l => `<div class="obox en" style="font-size:17px"><b>(${l})</b> ${esc(q.boxes[l])}</div>`).join("");
-    else if (q.text) body = `<div class="qtext">${qText(q.text)}</div>`;
+    else body = q.text ? `<div class="qtext">${qText(q.text)}</div>` : passage;
     const ch = q.choices.map((c, ci) => {
       const cls = ci + 1 === q.answer ? "right" : pick === ci + 1 ? "wrong" : "";
       const label = /^[①②③④⑤]$/.test(c.trim()) ? c : NUMS[ci] + " " + esc(c);
