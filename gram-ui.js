@@ -140,7 +140,8 @@ function startGQ(only) {
   const l = gLesson();
   const prev = GQ;
   GQ = { id: l.id, items: only || shuffle(l.quiz.map((_, i) => i)), i: 0, wrong: [], wlog: [], right: 0,
-    round: only && prev ? prev.round + 1 : 1, first: only && prev ? prev.first : null };
+    round: only && prev ? prev.round + 1 : 1, first: only && prev ? prev.first : null,
+    all: only && prev && prev.all ? prev.all : [] };  // all: 이번 공부에서 틀린 답 전부(라운드 상관없이, PDF용)
   gPrep(); render(); window.scrollTo(0, 0);
 }
 function gPrep() {
@@ -198,7 +199,7 @@ function gCheck() {
   else GQ.ok = GQ.pick.map(ci => q.ch[ci]).join(" ") === q.ch.join(" ");
   GQ.checked = true;
   if (GQ.ok) GQ.right++;
-  else { GQ.wrong.push(GQ.items[GQ.i]); GQ.wlog.push({ q: GQ.items[GQ.i], a: gPicked(q).slice(0, 200) }); }
+  else { GQ.wrong.push(GQ.items[GQ.i]); GQ.wlog.push({ q: GQ.items[GQ.i], a: gPicked(q).slice(0, 200) }); GQ.all.push({ q: GQ.items[GQ.i], a: gPicked(q), r: GQ.round }); }
   render();
 }
 function gNext() { GQ.i++; if (GQ.i < GQ.items.length) gPrep(); else gFinishRound(); render(); window.scrollTo(0, 0); }
@@ -225,11 +226,48 @@ function gRoundEnd(l) {
   const nx = GRAM[GRAM.indexOf(l) + 1];
   if (GQ.wrong.length) return `<div class="card" style="text-align:center"><h3>${GQ.round === 1 ? `첫 도전: ${GQ.right} / ${GQ.items.length}` : `${GQ.right} / ${GQ.items.length} 맞혔어요`}</h3>
     <div class="muted">틀린 ${GQ.wrong.length}문제를 다시 풀어서 다 맞히면 ${gState(l.id).st ? "통과예요" : "스티커를 받아요"}!</div>
-    <div class="row" style="justify-content:center;margin-top:12px"><button onclick="startGQ(GQ.wrong.slice())">🔁 틀린 문제 다시 풀기</button><button class="ghost" onclick="V.gstage='rule';GQ=null;render();window.scrollTo(0,0)">💡 규칙 다시 보기</button></div></div>`;
+    <div class="row" style="justify-content:center;margin-top:12px"><button onclick="startGQ(GQ.wrong.slice())">🔁 틀린 문제 다시 풀기</button><button class="ghost" onclick="V.gstage='rule';GQ=null;render();window.scrollTo(0,0)">💡 규칙 다시 보기</button></div>
+    <div style="margin-top:10px"><button class="soft" onclick="exportQuiz()">📄 결과·틀린 문제 PDF로 보내기</button></div></div>`;
   const g = gState(l.id);
   return `<div class="card" style="text-align:center"><div style="font-size:60px">${g.st}</div><h3>다 맞혔어요! (첫 도전 ${GQ.first} / ${l.quiz.length})</h3>
     <div class="row" style="justify-content:center;margin-top:12px">${nx ? `<button style="font-size:18px;padding:12px 24px" onclick="openG('${nx.id}')">다음 과 ➡️ ${esc(nx.t)}</button>` : ""}
-      <button class="ghost" onclick="V.gid=null;GQ=null;render()">📋 목차로</button></div></div>`;
+      <button class="ghost" onclick="V.gid=null;GQ=null;render()">📋 목차로</button></div>
+    <div style="margin-top:10px"><button class="soft" onclick="exportQuiz()">📄 결과·틀린 문제 PDF로 보내기</button></div></div>`;
+}
+
+// ── 퀴즈 결과 PDF: 결과 요약 + 틀린 문제 모음(내 답·정답·해설) + 규칙 정리
+function gReportCards(l) {
+  const idx = GRAM.indexOf(l), byQ = {};
+  GQ.all.forEach(x => { (byQ[x.q] = byQ[x.q] || []).push(x); });
+  const qs = Object.keys(byQ).map(Number).sort((a, b) => a - b);
+  const done = GQ.i >= GQ.items.length && !GQ.wrong.length;
+  const first = GQ.first != null ? GQ.first : GQ.right;
+  const cards = [`<div class="card"><div class="row"><span class="badge">${idx + 1}과</span><span class="muted">${esc(l.sub)}</span></div>
+    <h2 style="margin:6px 0">${l.i} ${esc(l.t)} — 확인 퀴즈 결과</h2>
+    <div class="muted">이름: <b>${esc(S.me.name)}</b> · ${today()}</div>
+    <div class="row" style="margin-top:10px;gap:10px">
+      <div class="fb ok" style="margin:0">첫 도전 ${first} / ${l.quiz.length}</div>
+      <div class="fb ${done ? "ok" : "no"}" style="margin:0">${done ? `✅ 모두 맞힘 (${GQ.round}번 만에)` : `⏳ 아직 ${GQ.wrong.length}문제 남음`}</div>
+      <div class="fb ${qs.length ? "no" : "ok"}" style="margin:0">틀린 문제 ${qs.length}개</div></div></div>`];
+  if (qs.length) {
+    cards.push(`<div class="card" style="padding:12px 18px"><h3 style="margin:0">❌ 틀린 문제 모음</h3><div class="muted">내가 낸 답과 정답을 비교해 보고, 해설을 다시 읽어 봐요.</div></div>`);
+    qs.forEach((qi, n) => {
+      const q = l.quiz[qi];
+      cards.push(`<div class="card"><div class="qt" style="font-weight:800">${n + 1}. ${esc(q.q)}</div>
+        ${q.s ? `<div class="en" style="font-size:19px;margin:6px 0">${gmark(q.s.replace(/\|/g, ""))}</div>` : ""}
+        ${q.ko ? `<div class="muted" style="margin:4px 0">뜻: ${esc(q.ko)}</div>` : ""}
+        ${byQ[qi].map(x => `<div style="color:var(--bad);margin-top:4px">✗ ${x.r === 1 ? "첫 도전" : x.r + "번째"} 내 답: <b class="en">${esc(x.a || "(빈칸)")}</b></div>`).join("")}
+        <div style="color:var(--ok);margin-top:4px">✓ 정답: <b class="en">${esc(gRight(q))}</b></div>
+        ${q.ex ? `<div class="explain">💡 ${esc(q.ex)}</div>` : ""}</div>`);
+    });
+  }
+  cards.push(`<div class="card" style="border:2px solid #f2d36b;background:#fffdf3"><h3>💡 이 과의 규칙</h3>
+    <ul class="rules">${l.rule.map(r => `<li>${r}</li>`).join("")}</ul><div class="model">📌 <b>독해 요령</b> ${esc(l.tip)}</div></div>`);
+  return cards;
+}
+function exportQuiz() {
+  const l = gLesson(); if (!l || !GQ) return;
+  exportPdf(gReportCards(l), `${S.me.name} ${GRAM.indexOf(l) + 1}과 ${l.t} 퀴즈 결과 ${today()}`);
 }
 
 // ── 퀴즈 답 기록 (선생님이 볼 수 있게: 시트에 과마다 한 줄 "g-과id")

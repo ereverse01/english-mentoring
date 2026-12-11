@@ -124,8 +124,12 @@ svg.arr{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 .gw:hover,.gw.show{background:#eef3ff}
 #printArea{display:none}
 @media print{
-  body>*:not(#printArea){display:none!important}
-  #printArea{display:block}
+  body:not(.pscreen)>*:not(#printArea){display:none!important}
+  body:not(.pscreen) #printArea{display:block}
+  body.pscreen{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body.pscreen #printArea,body.pscreen #toast,body.pscreen #pop,body.pscreen header .who,body.pscreen header .tabs{display:none!important}
+  body.pscreen header{position:static;background:none;backdrop-filter:none;border-bottom:1px solid #ccc}
+  body.pscreen .card{break-inside:avoid-page;box-shadow:none}
   .ppage{page-break-after:always;font-family:"Malgun Gothic",sans-serif}
   .ppage:last-child{page-break-after:auto}
   .ppage h1{font-size:20px;margin:0 0 4px}.ppage .pname{margin-bottom:10px;color:#444}
@@ -171,6 +175,11 @@ td.l,th.l{text-align:left}
 .stat b{display:block;font-size:26px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:99px;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50;max-width:90vw;text-align:center}
 #toast.show{opacity:1}
+#pdfPop{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);z-index:70;padding:16px}
+#pdfPop .in{background:#fff;border-radius:20px;padding:22px 24px;max-width:380px;width:100%;text-align:center}
+#pdfPop .in button{width:100%;margin-top:8px;font-size:17px;padding:12px}
+#pdfPop .kakao{background:#fee500;color:#191919;border-color:#fee500}
+#pdfBox{position:fixed;left:-10000px;top:0;width:760px;background:#fff;padding:0 16px}
 #pop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.35);z-index:60}
 #pop.show{display:flex}
 #pop .in{background:#fff;border-radius:24px;padding:26px 34px;text-align:center;animation:popin .45s cubic-bezier(.2,1.6,.4,1)}
@@ -228,7 +237,7 @@ td.l,th.l{text-align:left}
 <script src="leveltest.js?v=20261203"></script>
 <script src="xlsx.js"></script>
 <script src="grammar.js?v=20261106d"></script>
-<script src="gram-ui.js?v=20261203"></script>
+<script src="gram-ui.js?v=20261211"></script>
 <div id="pop" onclick="this.classList.remove('show')"><div class="in"><div class="s" id="popS"></div><div id="popT" style="font-weight:800;font-size:20px;margin-top:6px"></div><div class="muted" style="margin-top:6px">눌러서 닫기</div></div></div>
 <script>
 // ▼ 구글 시트 Apps Script 웹 앱 주소 (비워 두면 이 기기에만 저장)
@@ -634,7 +643,7 @@ function header() {
     : tb("home", "📚 지문 공부") + tb("lt", "📏 레벨 테스트") + tb("prog", "🏅 진도표") + tb("att", "📅 출석부");
   return `<header><div class="hbar"><div class="logo">${V.mode === "basic" ? "🧩 기초 문법 연습" : "📖 영어 독해 멘토링"}</div>
   <div class="who"><span class="sync" id="sync">${syncLabel()}</span><span class="stk-count">🏅 ${totalSt()}</span>${esc(S.me.name)}
-  ${V.mode ? `<button class="soft small" onclick="pickMode(null)">🔀 공부 바꾸기</button>` : ""}
+  ${V.mode ? `<button class="soft small" onclick="exportScreen()" title="지금 보이는 화면을 PDF로 만들어 카톡으로 보내기">📄 PDF</button><button class="soft small" onclick="pickMode(null)">🔀 공부 바꾸기</button>` : ""}
   <button class="ghost small" onclick="logout()">나가기</button></div></div>
   ${tabs ? `<div class="tabs">${tabs}</div>` : ""}</header>`;
 }
@@ -999,7 +1008,7 @@ function vQuiz(p) {
   return `<div class="card"><h2>📝 수능형 문제</h2>
     ${sub ? `<div class="fb ok" style="font-size:18px">${p.quiz.score}점 (${qs.filter((q, i) => p.quiz.a[i] === q.answer).length}/${qs.length})</div>` : `<div class="muted">모두 풀고 제출하면 바로 채점하고 해설을 보여 줘요.</div>`}
     ${html}
-    <div class="row">${sub ? `<button class="ghost" onclick="retryQuiz()">🔄 다시 풀기</button>` : `<button onclick="submitQuiz()" ${answered < qs.length ? "disabled" : ""}>제출하기 (${answered}/${qs.length})</button>`}</div></div>`;
+    <div class="row">${sub ? `<button class="ghost" onclick="retryQuiz()">🔄 다시 풀기</button>${qs.some((q, i) => p.quiz.a[i] !== q.answer) ? `<button class="soft" onclick="exportQuizWrong()">📄 틀린 문제 PDF로 보내기</button>` : ""}` : `<button onclick="submitQuiz()" ${answered < qs.length ? "disabled" : ""}>제출하기 (${answered}/${qs.length})</button>`}</div></div>`;
 }
 function pickQ(qi, c) { const p = cur(); if (p.quiz.done) return; p.quiz.a[qi] = c; saveLocal(); render(); }
 function submitQuiz() {
@@ -1007,6 +1016,35 @@ function submitQuiz() {
   const right = qs.filter((q, i) => p.quiz.a[i] === q.answer).length;
   p.quiz.score = Math.round(right / qs.length * 100); p.quiz.done = true;
   earn(p, "quiz"); render();
+}
+// 틀린 수능형 문제만 모아 PDF: 지문 + 문제(내 답·정답 표시) + 해설
+function exportQuizWrong() {
+  const p = cur(), qs = p.d.questions;
+  const wrong = qs.map((q, i) => i).filter(i => p.quiz.a[i] !== qs[i].answer);
+  if (!wrong.length) return toast("틀린 문제가 없어요");
+  const right = qs.length - wrong.length;
+  const cards = [`<div class="card"><h2 style="margin:0 0 4px">📝 수능형 문제 — 틀린 문제 모음</h2>
+    <div class="en" style="font-size:18px;font-weight:700">${esc(p.d.title)}</div>
+    <div class="muted">이름: <b>${esc(S.me.name)}</b> · ${today()}</div>
+    <div class="row" style="margin-top:10px;gap:10px"><div class="fb ok" style="margin:0">${p.quiz.score}점 (${right}/${qs.length})</div><div class="fb no" style="margin:0">틀린 문제 ${wrong.length}개</div></div></div>`];
+  // 문제에 따로 글이 없는(주제·제목 등) 문제가 있으면 지문 전체를 함께 실음
+  if (wrong.some(i => qs[i].type !== "순서" && !qs[i].text))
+    cards.push(`<div class="card"><h3>📖 지문</h3><div class="qtext">${esc(p.d.sentences.map(x => x.en).join(" "))}</div></div>`);
+  wrong.forEach(qi => {
+    const q = qs[qi], pick = p.quiz.a[qi];
+    let body = "";
+    if (q.type === "순서") body = `<div class="qtext">${esc(q.given)}</div>` + ["A", "B", "C"].map(l => `<div class="obox en" style="font-size:17px"><b>(${l})</b> ${esc(q.boxes[l])}</div>`).join("");
+    else if (q.text) body = `<div class="qtext">${qText(q.text)}</div>`;
+    const ch = q.choices.map((c, ci) => {
+      const cls = ci + 1 === q.answer ? "right" : pick === ci + 1 ? "wrong" : "";
+      const label = /^[①②③④⑤]$/.test(c.trim()) ? c : NUMS[ci] + " " + esc(c);
+      const tag = ci + 1 === q.answer ? " ✓ 정답" : pick === ci + 1 ? " ✗ 내 답" : "";
+      return `<div class="choice ${cls}" style="padding:10px 16px;border-radius:12px">${label}<b style="font-family:inherit">${tag}</b></div>`;
+    }).join("");
+    cards.push(`<div class="card"><div class="q" style="margin:0"><div class="qt"><span class="badge">${esc(q.type)}</span> ${qi + 1}. ${esc(q.q)}</div>${body}<div>${ch}</div>
+      <div class="fb no">❌ 내 답 ${pick ? NUMS[pick - 1] : "(안 고름)"} → 정답 ${NUMS[q.answer - 1]}</div><div class="explain">💡 ${esc(q.explain)}</div></div></div>`);
+  });
+  exportPdf(cards, `${S.me.name} ${p.d.title} 수능형 틀린 문제 ${today()}`);
 }
 function retryQuiz() { const p = cur(); p.quiz.a = {}; p.quiz.done = false; touch(p); render(); window.scrollTo(0, 0); }
 
@@ -1327,7 +1365,7 @@ function vxCard(pid) {
   const sheetBtns = `<button onclick="toMySheet(null)">🟩 내 구글 시트로 보내기 (모든 지문 쌓기)</button>`;
   return `<div class="hint-box" style="margin-top:14px"><b>📤 내 단어장 저장하기</b>
     <div class="muted" style="margin:4px 0 8px">단어·발음·뜻을 시험 결과별로 묶어서(❌ 불통 → ✅ 통과 → ⬜ 아직 안 본 단어) 저장해요. ${pid ? "" : "엑셀·PDF는 지문마다 다른 시트·쪽으로 나뉘어요."}</div>
-    <div class="row"><button class="ghost" onclick="saveXlsx(${arg})">📊 엑셀 저장</button><button class="ghost" onclick="savePdf(${arg})">📄 PDF 저장</button></div>
+    <div class="row"><button class="ghost" onclick="saveXlsx(${arg})">📊 엑셀 저장</button><button class="ghost" onclick="savePdf(${arg})">📄 PDF·카톡 보내기</button></div>
     <div style="margin-top:10px"><div class="muted" style="margin-bottom:4px">🟩 <b>내 구글 시트</b>: 내 구글 계정(학교·개인 모두 돼요)의 <b>"${esc(S.me.name)} 영어 멘토링 단어장"</b> 시트의 <b>"모든 지문"</b> 탭에 지금까지 공부한 지문의 단어가 순서대로(먼저 공부한 지문이 위, 새 지문은 그 아래) 쌓여요. 새 지문을 공부한 뒤 다시 보내면 아래에 이어 붙어요.</div>
     <div class="row">${sheetBtns}</div></div></div>`;
 }
@@ -1347,7 +1385,27 @@ async function saveXlsx(pid) {
   downloadBlob(makeXlsxBook(sheets), fileBase(pid) + ".xlsx");
   toast("엑셀 파일을 저장했어요");
 }
+// 단어장 PDF 파일 → 카톡으로 보내기. 지문마다 새 쪽에서 시작, 표는 12줄씩 끊어서 줄이 쪽 사이에서 잘리지 않게
 async function savePdf(pid) {
+  await ensureIPA();
+  const ps = (pid ? S.passages.filter(p => p.id === pid) : S.passages.slice().reverse()).filter(p => p.voc.list.length);
+  if (!ps.length) return toast("저장할 단어가 없어요");
+  const TD = 'style="border:1px solid #bbb;padding:7px 10px;text-align:left;vertical-align:top;font-size:16px"';
+  const head = `<tr><th ${TD}>영어</th><th ${TD}>발음</th><th ${TD}>한국어 뜻</th></tr>`;
+  const cards = [];
+  ps.forEach(p => {
+    cards.push(`<div data-newpage="1" style="padding:14px 4px 4px"><h2 style="margin:0">📒 ${esc(p.d.title)} 단어장</h2><div class="muted">이름: <b>${esc(S.me.name)}</b> · ${today()}</div></div>`);
+    bookGroups(p).forEach(g => {
+      for (let i = 0; i < g.words.length; i += 12) {
+        const rows = g.words.slice(i, i + 12).map(x => `<tr><td ${TD}><b class="en" style="font-size:18px">${esc(x.w)}</b></td><td ${TD}><span style="font-family:'Segoe UI','Noto Sans',sans-serif;color:#555">${esc(x.ipa || "")}</span></td><td ${TD}>${esc(x.m)}</td></tr>`).join("");
+        cards.push(`<div style="padding:4px">${i === 0 && g.label ? `<h3 style="margin:10px 0 6px">${esc(g.label)}</h3>` : ""}<table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:30%"><col style="width:24%"><col></colgroup>${i === 0 ? head : ""}${rows}</table></div>`);
+      }
+    });
+  });
+  exportPdf(cards, fileBase(pid), () => printVocab(pid));
+}
+// (인터넷이 안 될 때 대신) 인쇄 창으로 단어장 PDF 저장
+async function printVocab(pid) {
   await ensureIPA();
   const ps = (pid ? S.passages.filter(p => p.id === pid) : S.passages.slice().reverse()).filter(p => p.voc.list.length);
   if (!ps.length) return toast("저장할 단어가 없어요");
@@ -1358,6 +1416,100 @@ async function savePdf(pid) {
     ${bookGroups(p).map(g => `${g.label ? `<h2 class="pg">${esc(g.label)}</h2>` : ""}<table><tr><th>영어</th><th>발음</th><th>한국어 뜻</th></tr>${g.words.map(x => `<tr><td class="pw">${esc(x.w)}</td><td class="pi">${esc(x.ipa)}</td><td>${esc(x.m)}</td></tr>`).join("")}</table>`).join("")}</section>`).join("");
   const old = document.title; document.title = fileBase(pid);
   setTimeout(() => { window.print(); document.title = old; }, 50);
+}
+// ── PDF 만들기 → 카톡(공유)으로 보내기
+// 화면 조각(카드)을 하나씩 그림으로 찍어 A4에 차례로 붙임: 카드가 페이지 중간에서 잘리지 않게
+let PDFLIB = null;
+function loadJs(src) { return new Promise((ok, no) => { const t = document.createElement("script"); t.src = src; t.onload = ok; t.onerror = no; document.head.append(t); }); }
+function pdfLibs() {
+  if (!PDFLIB) PDFLIB = Promise.all([
+    window.html2canvas || loadJs("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"),
+    window.jspdf || loadJs("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"),
+  ]).catch(e => { PDFLIB = null; throw e; });
+  return PDFLIB;
+}
+// 답 고르기 버튼처럼 내용이 담긴 버튼만 남기고, 누르는 버튼(다음·시작·해석 보기 등)은 빼고 찍음
+const PDF_KEEP = ["choice", "tw", "chunk", "stepb", "fcard"];
+function pdfSkip(el) { return el.tagName === "BUTTON" && !PDF_KEEP.some(c => el.classList.contains(c)); }
+async function buildPdf(blocks) {
+  await pdfLibs();
+  const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
+  const M = 10, W = 190, H = 277, GAP = 3; let y = M;
+  for (const el of blocks) {
+    const c = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", ignoreElements: pdfSkip, logging: false });
+    if (!c.width || !c.height) continue;
+    const h = c.height * W / c.width;
+    if (el.dataset && el.dataset.newpage && y > M) { doc.addPage(); y = M; }
+    if (h <= H) {
+      if (y + h > M + H && y > M) { doc.addPage(); y = M; }
+      doc.addImage(c.toDataURL("image/jpeg", .9), "JPEG", M, y, W, h); y += h + GAP;
+    } else {  // 한 페이지보다 긴 조각은 페이지 단위로 자름
+      const step = Math.floor(H * c.width / W);
+      for (let sy = 0; sy < c.height; sy += step) {
+        if (y > M) { doc.addPage(); y = M; }
+        const part = document.createElement("canvas"); part.width = c.width; part.height = Math.min(step, c.height - sy);
+        part.getContext("2d").drawImage(c, 0, -sy);
+        const ph = part.height * W / c.width;
+        doc.addImage(part.toDataURL("image/jpeg", .9), "JPEG", M, y, W, ph); y += ph + GAP;
+      }
+    }
+  }
+  return doc.output("blob");
+}
+// cards: 화면 요소 목록 또는 HTML 문자열 목록
+async function exportPdf(cards, name, fallback = printScreen) {
+  name = String(name).replace(/[\\/:*?"<>|]/g, " ").slice(0, 80);
+  toast("PDF 만드는 중… 잠시만요");
+  let box = null;
+  try {
+    let blocks = cards;
+    if (typeof cards[0] === "string") {
+      box = document.createElement("div"); box.id = "pdfBox"; box.innerHTML = cards.join(""); document.body.append(box);
+      blocks = [...box.children];
+    }
+    await document.fonts.ready;
+    const blob = await buildPdf(blocks);
+    pdfReady(new File([blob], name + ".pdf", { type: "application/pdf" }));
+  } catch (e) {
+    console.error(e);
+    if (box) box.remove(), box = null;
+    if (confirm("PDF 파일을 만들지 못했어요(인터넷 연결을 확인해 주세요).\n대신 인쇄 창에서 'PDF로 저장'할까요?")) fallback();
+  } finally { if (box) box.remove(); }
+}
+// 다 만든 뒤 버튼을 한 번 더 누르게 함: 공유 창은 사용자가 막 누른 직후에만 열 수 있어서
+function pdfReady(file) {
+  const share = navigator.canShare && navigator.canShare({ files: [file] });
+  const pop = document.createElement("div"); pop.id = "pdfPop";
+  pop.innerHTML = `<div class="in"><div style="font-size:44px">📄</div><h3 style="margin:6px 0">PDF가 준비됐어요</h3>
+    <div class="muted" style="font-size:14px;word-break:keep-all">${esc(file.name)}</div>
+    ${share ? `<button class="kakao" id="pdfShare">💬 카톡으로 보내기</button><div class="muted" style="font-size:13px;margin-top:4px">보낼 곳 목록에서 <b>카카오톡</b>을 고르세요</div>` : ""}
+    <button class="${share ? "soft" : ""}" id="pdfSave">💾 PDF 파일 저장</button>
+    ${share ? "" : `<div class="muted" style="font-size:13px;margin-top:6px;word-break:keep-all">저장한 파일을 카톡 대화창에 끌어다 놓으면 보내져요.</div>`}
+    <button class="ghost" id="pdfClose">닫기</button></div>`;
+  document.body.append(pop);
+  const close = () => pop.remove();
+  pop.onclick = e => { if (e.target === pop) close(); };
+  pop.querySelector("#pdfClose").onclick = close;
+  pop.querySelector("#pdfSave").onclick = () => { downloadBlob(file, file.name); toast("PDF를 저장했어요"); };
+  if (share) pop.querySelector("#pdfShare").onclick = () => navigator.share({ files: [file], title: file.name })
+    .then(close).catch(e => { if (e.name !== "AbortError") toast("보내기가 안 돼요. 파일을 저장해서 카톡에 첨부해 주세요"); });
+}
+function exportScreen() {
+  const tabName = { gram: "문장 구조 연습", home: "지문 공부", lt: "레벨 테스트", prog: "진도표", att: "출석부" }[V.tab] || "화면";
+  const wrap = document.querySelector("#app .wrap");
+  if (!wrap || !wrap.children.length) return toast("저장할 화면이 없어요");
+  exportPdf([...wrap.children].filter(el => el.offsetHeight), S.me.name + " " + tabName + " " + today());
+}
+// (인터넷이 안 될 때 대신) 지금 보이는 화면을 인쇄 → PDF로 저장 (머리줄 버튼·탭은 빼고)
+function printScreen() {
+  alert('인쇄 창이 열리면 [대상] 또는 [프린터]를 "PDF로 저장"으로 바꾸고 [저장]을 누르세요.\n색이 안 나오면 [설정 더보기]에서 "배경 그래픽"을 켜 주세요.');
+  const tabName = { gram: "문장 구조 연습", home: "지문 공부", lt: "레벨 테스트", prog: "진도표", att: "출석부" }[V.tab] || "화면";
+  const old = document.title;
+  document.title = (S.me.name + " " + tabName + " " + new Date().toISOString().slice(0, 10)).replace(/[\\/:*?"<>|]/g, " ").slice(0, 80);
+  document.body.classList.add("pscreen");
+  const done = () => { document.body.classList.remove("pscreen"); document.title = old; window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  setTimeout(() => { window.print(); setTimeout(done, 1000); }, 50);
 }
 // pid 가 있으면 그 지문만 따로 탭으로, 없으면 "모든 지문" 탭에 먼저 공부한 지문부터 차례로 쌓아서
 async function toMySheet(pid) {
@@ -1668,12 +1820,44 @@ function qnaHTML(f) {
       <div class="muted">${esc(q.sid)} <b style="color:var(--ink)">${esc(q.name)}</b> · ${esc(q.title)} · ${esc(q.step)} · ${esc(String(q.time).slice(0, 16).replace("T", " "))}</div>
       ${q.sent ? `<div class="en" style="font-size:15px;color:var(--sub)">“${esc(q.sent)}”</div>` : ""}
       <div style="margin:4px 0"><b>🙋 ${esc(q.q)}</b></div>
+      ${q.pid ? `<div style="margin:2px 0 6px"><button class="ghost small" onclick="tPassage('${q.qid}')">${(TD.pOpen || {})[q.qid] ? "📖 지문 접기" : "📖 지문 전체 보기"}</button></div>${(TD.pOpen || {})[q.qid] ? tPassageHTML(q) : ""}` : ""}
       <textarea data-qa="${q.qid}" style="min-height:56px" placeholder="답변을 써 주세요">${esc(d != null ? d : q.a)}</textarea>
       <div class="row" style="margin-top:6px"><button class="small" onclick="tAnswer('${q.qid}')">${q.a ? "답변 고치기" : "답변 보내기"}</button>${q.a ? `<span class="muted">✅ 답변함</span>` : ""}</div></div>`;
   };
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🙋 학생 질문 <span class="badge" style="font-size:14px">답변 대기 ${wait.length}</span></h2>
     <button class="ghost small" onclick="TD.qAll=!TD.qAll;teacherView()">${TD.qAll ? "답변 대기만 보기" : `답변한 것도 보기 (${done.length})`}</button></div>
     ${show.length ? show.map(item).join("") : `<div class="muted" style="margin-top:8px">${wait.length ? "" : "답변을 기다리는 질문이 없어요."}</div>`}</div>`;
+}
+// 학생이 질문한 지문 전체 보기: 그 학생의 저장 기록을 불러와 지문을 찾음(학생마다 한 번만 불러옴)
+async function tPassage(qid) {
+  const q = TD.qna.find(x => x.qid === qid); if (!q) return;
+  TD.pOpen = TD.pOpen || {}; TD.pData = TD.pData || {};
+  if (TD.pOpen[qid]) { delete TD.pOpen[qid]; return teacherView(); }
+  TD.pOpen[qid] = 1;
+  if (!TD.pData[q.sid]) {
+    TD.pData[q.sid] = "loading"; teacherView();
+    try {
+      const r = await api({ action: "load", sid: q.sid, name: q.name });
+      const ps = {};
+      (r.rows || []).forEach(row => { try { const p = JSON.parse(row.data); if (p && p.id && p.d) ps[p.id] = p; } catch (e) {} });
+      TD.pData[q.sid] = r.ok ? ps : "err";
+    } catch (e) { TD.pData[q.sid] = "err"; }
+  }
+  teacherView();
+}
+function tPassageHTML(q) {
+  const box = inner => `<div class="hint-box" style="margin:0 0 8px;background:#fff;max-height:420px;overflow:auto">${inner}</div>`;
+  const ps = TD.pData && TD.pData[q.sid];
+  if (!ps || ps === "loading") return box(`<span class="muted">지문 불러오는 중…</span>`);
+  if (ps === "err") return box(`<span class="muted">지문을 불러오지 못했어요. 다시 눌러 보세요.</span>`);
+  const p = ps[q.pid];
+  if (!p) return box(`<span class="muted">이 지문을 찾지 못했어요(학생이 지웠을 수 있어요).</span>`);
+  const m = String(q.sent || "").match(/^(\d+)\./), hi = m ? +m[1] - 1 : -1;
+  return box(`<div class="row" style="justify-content:space-between"><b class="en" style="font-size:17px">${esc(p.d.title)}</b><span class="muted" style="font-size:13px">${esc(p.level || "")}</span></div>
+    ${p.d.sentences.map((x, i) => `<div style="margin-top:6px;padding:4px 8px;border-radius:8px;${i === hi ? "background:#fff3c4;outline:2px solid #f2b46b" : ""}">
+      <div class="en" style="font-size:16px"><b>${i + 1}.</b> ${esc(x.en)}</div>
+      ${x.ko ? `<div class="muted" style="font-size:13px">${esc(x.ko)}</div>` : ""}
+      ${p.tr && p.tr.a && p.tr.a[i] ? `<div style="font-size:13px;color:var(--pri)">학생 번역: ${esc(p.tr.a[i])}</div>` : ""}</div>`).join("")}`);
 }
 async function tAnswer(qid) {
   const el = document.querySelector(`[data-qa="${qid}"]`), a = el.value.trim();
