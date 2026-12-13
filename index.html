@@ -115,6 +115,10 @@ svg.arr{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 .vrow b{font-family:Georgia,serif;font-size:18px}
 .ipa{display:block;font-family:"Segoe UI","Noto Sans","Lucida Sans Unicode",sans-serif;font-weight:400;font-size:13px;color:#6b7280;letter-spacing:.2px}
 .ipa:empty{display:none}
+.ipa.say{display:inline-block;margin-top:2px;padding:4px 8px;border-radius:8px;cursor:pointer}
+.ipa.say::after{content:" 🔊"}
+.ipa.say:empty{display:inline-block}
+.ipa.say:hover,.ipa.say:active{background:#e8efff;color:#1d4ed8}
 .vpair .ipa{display:inline;margin-left:6px}
 .vrow button{padding:6px;background:#fff;color:var(--bad);border:1.5px solid var(--line)}
 .vrow button.dic{color:var(--pri);padding:6px 10px;font-size:14px;white-space:nowrap}
@@ -437,6 +441,15 @@ function webIPA(t) {
     try { localStorage.setItem(IPA_KEY, JSON.stringify(IPA_WEB)); } catch (e) {}
     fillIPA();
   });
+}
+// 발음 듣기: 기기에 들어 있는 영어 음성으로 읽어 줌
+function sayWord(w) {
+  if (!window.speechSynthesis) { alert("이 브라우저는 소리 읽기를 지원하지 않아요. 크롬이나 사파리에서 열어 주세요."); return; }
+  const u = new SpeechSynthesisUtterance(w);
+  u.lang = "en-US"; u.rate = 0.85;
+  const v = speechSynthesis.getVoices().find(x => /^en[-_]US/i.test(x.lang));
+  if (v) u.voice = v;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
 function ipaSpan(w) { return `<span class="ipa" data-ipa="${esc(w)}">${esc(ipaOf(w))}</span>`; }
 function fillIPA() { document.querySelectorAll("[data-ipa]").forEach(el => { const x = ipaOf(el.dataset.ipa); if (x && el.textContent !== x) el.textContent = x; }); }
@@ -1284,7 +1297,7 @@ function vVoc(p) {
   if (p.voc.done) {
     const cards = list.map((v, i) => `<div class="fcard ${V.flip[i] ? "flip" : ""}" onclick="V.flip[${i}]=!V.flip[${i}];render()">
        <span class="ck" onclick="event.stopPropagation();knowIt(${i})">${p.voc.known[norm(v.w)] ? "✅" : "⬜"}</span>
-       ${V.flip[i] ? `<div style="font-weight:800;font-size:18px">${esc(v.m)}</div><div class="muted">${esc(v.w)}</div>` : `<div class="fw">${esc(v.w)}</div>${ipaSpan(v.w)}`}</div>`).join("");
+       ${V.flip[i] ? `<div style="font-weight:800;font-size:18px">${esc(v.m)}</div><div class="muted">${esc(v.w)}</div>` : `<div class="fw">${esc(v.w)}</div><span class="ipa say" data-ipa="${esc(v.w)}" role="button" title="발음 듣기" onclick="event.stopPropagation();sayWord(this.dataset.ipa)">${esc(ipaOf(v.w))}</span>`}</div>`).join("");
     const known = list.filter(v => p.voc.known[norm(v.w)]).length;
     return `<div class="card"><h2>📒 내 단어장 외우기</h2>
       <div class="muted">카드를 눌러 뒤집어 보고, 외운 단어는 오른쪽 위 ⬜를 눌러 ✅로 바꿔요. (${known}/${list.length} 외움)</div>
