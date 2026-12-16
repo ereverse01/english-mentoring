@@ -1042,13 +1042,14 @@ function quizWrongCards(p) {
   const qs = p.d.questions, wrong = quizWrongIdx(p);
   if (!wrong.length) return [];
   const right = qs.length - wrong.length;
-  const cards = [`<div class="card" data-newpage="1"><h2 style="margin:0 0 4px">📝 수능형 문제 — 틀린 문제 모음</h2>
+  const head = `<div class="card"><h2 style="margin:0 0 4px">📝 수능형 문제 — 틀린 문제 모음</h2>
     <div class="en" style="font-size:18px;font-weight:700">${esc(p.d.title)}</div>
     <div class="muted">이름: <b>${esc(S.me.name)}</b> · ${today()}</div>
-    <div class="row" style="margin-top:10px;gap:10px"><div class="fb ok" style="margin:0">${p.quiz.score}점 (${right}/${qs.length})</div><div class="fb no" style="margin:0">틀린 문제 ${wrong.length}개</div></div></div>`];
+    <div class="row" style="margin-top:10px;gap:10px"><div class="fb ok" style="margin:0">${p.quiz.score}점 (${right}/${qs.length})</div><div class="fb no" style="margin:0">틀린 문제 ${wrong.length}개</div></div></div>`;
+  const cards = [];
   // 문제에 따로 글이 없는(주제·제목 등) 문제는 지문 전체를 그 문제 안에 넣음 → 지문과 문제가 같은 쪽에
   const passage = `<div class="qtext">${esc(p.d.sentences.map(x => x.en).join(" "))}</div>`;
-  wrong.forEach(qi => {
+  wrong.forEach((qi, wi) => {
     const q = qs[qi], pick = p.quiz.a[qi];
     let body = "";
     if (q.type === "순서") body = `<div class="qtext">${esc(q.given)}</div>` + ["A", "B", "C"].map(l => `<div class="obox en" style="font-size:17px"><b>(${l})</b> ${esc(q.boxes[l])}</div>`).join("");
@@ -1059,8 +1060,10 @@ function quizWrongCards(p) {
       const tag = ci + 1 === q.answer ? " ✓ 정답" : pick === ci + 1 ? " ✗ 내 답" : "";
       return `<div class="choice ${cls}" style="padding:10px 16px;border-radius:12px">${label}<b style="font-family:inherit">${tag}</b></div>`;
     }).join("");
-    cards.push(`<div class="card" data-fit="1"><div class="q" style="margin:0"><div class="qt"><span class="badge">${esc(q.type)}</span> ${qi + 1}. ${esc(q.q)}</div>${body}<div>${ch}</div>
-      <div class="fb no">❌ 내 답 ${pick ? NUMS[pick - 1] : "(안 고름)"} → 정답 ${NUMS[q.answer - 1]}</div><div class="explain">💡 ${esc(q.explain)}</div></div></div>`);
+    const qcard = `<div class="card" data-fit="1"><div class="q" style="margin:0"><div class="qt"><span class="badge">${esc(q.type)}</span> ${qi + 1}. ${esc(q.q)}</div>${body}<div>${ch}</div>
+      <div class="fb no">❌ 내 답 ${pick ? NUMS[pick - 1] : "(안 고름)"} → 정답 ${NUMS[q.answer - 1]}</div><div class="explain">💡 ${esc(q.explain)}</div></div></div>`;
+    // 머리글(점수 요약)과 첫 문제는 한 쪽에: 한 덩어리로 찍고, 길면 글씨를 줄여서 한 쪽에 맞춤
+    cards.push(wi === 0 ? `<div data-newpage="1" data-fit="1">${head}${qcard}</div>` : qcard);
   });
   return cards;
 }
